@@ -1,6 +1,7 @@
 #include "veyra/engine/LiveRecorder.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/engine/RecordingGrid.h"
+#include "veyra/engine/SystemAudioLoopback.h"
 #include "veyra/engine/ReplayBuffer.h"
 #include "veyra/pipeline/GpuPassUtils.h"
 #include "veyra/sink/MfLiveEncoder.h"
@@ -287,6 +288,9 @@ struct AudioTrack {
     AVFrame* frame=nullptr;
     std::vector<float> extra[2];
     int64_t encodedSamples=0;
+    // 麦克风增强: the same block's samples pass a lift + limiter before they are
+    // mixed in, so a quiet headset microphone stays audible over the game.
+    int micBoost=0;
     std::shared_ptr<const AVCodecParameters> parameters;
 
     AudioTrack()=default;
@@ -352,6 +356,21 @@ struct AudioTrack {
                 for(auto& plane:extra)if(plane.size()<size_t(n))plane.resize(size_t(n));
                 void* data[2]={extra[0].data(),extra[1].data()};
                 if(av_audio_fifo_read(mix->fifo,data,n)<n)return false;
+                // 麦克风增强: lift the microphone block by a fixed amount per
+                // strength and limit it instead of clipping, so quiet speech
+                // stays audible over the game and a shout does not distort.
+                if(micBoost>0){
+                    static constexpr float makeupDb[4]={0.0f,6.0f,10.0f,14.0f};
+                    const int level=std::clamp(micBoost,1,3);
+                    float gain=std::pow(10.0f,makeupDb[level]/20.0f);
+                    float peak=0.0f;
+                    for(int c=0;c<2;++c)
+                        for(int i=0;i<n;++i)peak=std::max(peak,std::abs(extra[c][size_t(i)]));
+                    // -1 dBFS ceiling, per block (~21 ms at 1k frames).
+                    if(peak*gain>0.891f)gain=0.891f/std::max(peak,1e-6f);
+                    for(int c=0;c<2;++c)
+                        for(int i=0;i<n;++i)extra[c][size_t(i)]=std::clamp(extra[c][size_t(i)]*gain,-1.0f,1.0f);
+                }
                 for(int c=0;c<2;++c){
                     auto* samples=reinterpret_cast<float*>(frame->data[c]);
                     for(int i=0;i<n;++i)samples[i]=std::clamp(samples[i]+extra[c][size_t(i)],-1.0f,1.0f);
@@ -446,7 +465,7 @@ bool writeReplayFile(const std::wstring& path,const ReplayBuffer::Clip& clip,std
 // slots and conversion (engine thread), the encoder thread and the writer
 // thread. Created by record() on the engine thread; LiveRecorder keeps it
 // until both threads are done.
-struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
+struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink, SystemAudioSink {
     // Fixed at creation.
     ComPtr<ID3D12Device> device;
     uint32_t sourceWidth=0,sourceHeight=0;
@@ -454,6 +473,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
     uint32_t multipass=0;bool psychoAq=false;   // NVENC tuning (RecordingSettings)
     bool hevc=false,nvenc=false,cfr=false;
     bool sound=false,microphone=false,microphoneTrack=false; // what the sound tracks take
+    int micBoost=0;                                          // 麦克风增强 strength, 0 off
     std::atomic<bool> audio{false};             // the file (or buffer) has sound tracks
     std::wstring path;                          // a recording's file
     std::shared_ptr<ReplayBuffer> replay;       // the instant replay buffer instead of a file
@@ -916,6 +936,12 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         if(!microphone||!audio||closing.load()||!count)return;
         micLane.push(stereo,count,sink::AudioFormat{},capturedUs,this);
     }
+    // 全屏录制: the system loopback is the game sound; it takes the place of
+    // the player's tap so a game Veyra does not play still reaches the file.
+    void systemPcm(const float* stereo,size_t count,int64_t capturedUs) override {
+        if(!sound||!audio||closing.load()||!count)return;
+        soundLane.push(stereo,count,sink::AudioFormat{},capturedUs,this);
+    }
 
     // ---- writer thread ---------------------------------------------------------
     static void freeOutput(OutputFile& out){
@@ -938,6 +964,7 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         auto add=[&](AudioLane* lane,AudioLane* mix,const char* label){
             auto& track=tracks[trackCount];
             track.lane=lane;track.mix=mix;track.name=label;
+            track.micBoost=mix?micBoost:0;
             if(!track.open())return false;
             ++trackCount;return true;
         };
@@ -989,8 +1016,8 @@ struct LiveRecorder::Segment final : sink::RecordingAudioSink, MicrophoneSink {
         if(rc<0){fail(L"无法写入录制文件头："+avError(rc));return false;}
         file.headerWritten=true;
         {std::lock_guard lock(textMutex);currentPath=destination;}
-        veyra::log::info("live-recorder",std::format("file open path={} extent={}x{} codec={} hdr={} fps={} cfr={} bitrateMbps={} audio={} sound={} microphone={} tracks={}",
-            utf8(destination),width,height,hevc?"HEVC":"H264",hdrMode,fps,int(cfr),bitrateMbps,audio.load(),sound,microphone?(microphoneTrack?"track":"mixed"):"off",trackCount));
+        veyra::log::info("live-recorder",std::format("file open path={} extent={}x{} codec={} hdr={} fps={} cfr={} bitrateMbps={} audio={} sound={} microphone={} micBoost={} tracks={}",
+            utf8(destination),width,height,hevc?"HEVC":"H264",hdrMode,fps,int(cfr),bitrateMbps,audio.load(),sound,microphone?(microphoneTrack?"track":"mixed"):"off",(microphone&&!microphoneTrack)?micBoost:0,trackCount));
         return true;
     }
     bool finishFile(OutputFile& out){
@@ -1206,6 +1233,7 @@ struct LiveRecorder::State {
     void retire(const std::shared_ptr<Segment>& segment,const std::wstring& why){
         if(!segment)return;
         sink::removeRecordingAudioSink(segment.get());
+        detachSystemAudio(segment.get());
         detachMicrophone(segment.get());
         if(!why.empty()&&segment->noteText().empty())segment->setNote(why);
         if(const auto name=segment->encoderText();!name.empty())encoder=name;
@@ -1508,6 +1536,7 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
         segment->sound=s.settings.audio;
         segment->microphone=s.settings.microphone;
         segment->microphoneTrack=s.settings.microphoneTrack;
+        segment->micBoost=s.settings.micBoost;
         segment->audio=segment->sound||segment->microphone;
         if(s.replayMode){
             const uint64_t cap=s.settings.replayMemoryBytes?s.settings.replayMemoryBytes:defaultReplayMemory();
@@ -1521,7 +1550,12 @@ bool LiveRecorder::record(ID3D12GraphicsCommandList* list,const Frame& frame){
         std::wstring reason;
         if(!segment->create(reason))return fail(reason);
         s.current=segment;++s.files;++s.nextNumber;s.audioTrack=segment->audio;
-        if(segment->sound)sink::addRecordingAudioSink(segment);
+        if(segment->sound){
+            // 全屏录制 takes the game's own output; every other mode takes what
+            // the player renders.
+            if(s.settings.systemAudio)attachSystemAudio(segment);
+            else sink::addRecordingAudioSink(segment);
+        }
         if(segment->microphone)attachMicrophone(segment,s.settings.microphoneId);
         veyra::log::info("live-recorder",std::format("{} {} path={} extent={}x{} source={}x{} hdr={} codec={} fps={} bitrateMbps={} encoder={} audio={} microphone={}",
             s.replayMode?"replay buffer":"file",s.files,segment->name(),segment->width,segment->height,segment->sourceWidth,segment->sourceHeight,

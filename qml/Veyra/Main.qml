@@ -21,6 +21,11 @@ Window {
     id: root
     width: 1280
     height: 800
+    // 视频直出: the native video window is a separate top-level window placed over
+    // this one instead of a child. A child window can never reach the scanout
+    // directly, so DWM composes every frame (~10 ms measured on a 4K60 capture);
+    // an unowned top-level flip window costs ~0.4 ms.
+    readonly property bool directPresent: veyra.directPresent
     // 极简 follows the film, and a portrait film needs a narrow window (the dock is
     // about 330px wide).
     minimumWidth: cinema ? 360 : 720
@@ -654,6 +659,93 @@ Window {
             }
         }
     }
+    // 简要画面 HUD：帧率 / 1% low / 采集 / 引擎 / 上屏 / 总延迟 / 处理耗时。
+    // 位置、大小与显示哪些行由「帧率 HUD」对话框设置：hudCorner 0 关 1 左上 2 右上
+    // 3 左下 4 右下；hudScale 80–200%；hudItems 位掩码逐行开关。
+    Rectangle {
+        id: videoHud
+        objectName: "video-hud"
+        // 视频是原生子窗口，带 videoCover 的 QML 项会从它里面挖洞显示（main.cpp）。
+        readonly property bool videoCover: true
+        readonly property int corner: Number(veyra.preferences.hudCorner !== undefined ? veyra.preferences.hudCorner : 0)
+        readonly property real hudScale: Math.max(0.8, Math.min(2.0,
+            Number(veyra.preferences.hudScale !== undefined ? veyra.preferences.hudScale : 100) / 100))
+        readonly property int items: Number(veyra.preferences.hudItems !== undefined ? veyra.preferences.hudItems : 127)
+        // PresentMon 的 ETW 数字优先（VRR 下唯一可信）；没有它才用内部读数。
+        readonly property real scanoutMs: veyra.presentMonKnown ? veyra.presentMonP50Ms : veyra.displayScanoutP50Ms
+        readonly property real scanoutP95Ms: veyra.presentMonKnown ? veyra.presentMonP95Ms : veyra.displayScanoutP95Ms
+        // 上屏那一段不可测时（还没有样本），总延迟按已知的两段给出下限。
+        readonly property bool scanoutKnown: scanoutMs > 0
+        readonly property real totalMs: (veyra.captureDriverAgeP50Ms > 0 && veyra.captureToPresentP50Ms > 0)
+            ? veyra.captureDriverAgeP50Ms + veyra.captureToPresentP50Ms + (scanoutKnown ? scanoutMs : 0) : 0
+        readonly property bool rightSide: corner === 2 || corner === 4 || corner === 6
+        readonly property bool bottomSide: corner === 3 || corner === 4
+        // 置顶两项贴住画面上边缘，不再加下移量。
+        readonly property bool topFlush: corner === 5 || corner === 6
+        readonly property real coverRadius: 8 * hudScale
+        // 直播模式 keeps the HUD: it is the overlay the user wants in the
+        // recording/stream; only the pill, toasts and the rest go away.
+        // 视频直出: the present blit draws this same readout into the video buffer
+        // (refreshHudOverlay, same settings), so this copy hides - two of them
+        // would sit next to each other and only this one would follow the dialog.
+        visible: corner > 0 && items !== 0 && veyra.hasSource && videoHost.width > 0 && !root.directPresent
+        x: videoHost.x + (rightSide ? videoHost.width - width - 12 : 12)
+        // 上边距完全由下移量决定：0 = 贴住画面上边缘（右上不再额外留 38px）。
+        y: bottomSide ? videoHost.y + videoHost.height - height - 12
+                      : topFlush ? videoHost.y
+                      : videoHost.y + Number(veyra.preferences.hudOffsetY !== undefined ? veyra.preferences.hudOffsetY : 96)
+        width: hudColumn.implicitWidth + 20 * hudScale
+        height: hudColumn.implicitHeight + 14 * hudScale
+        radius: 8 * hudScale
+        color: Qt.rgba(0, 0, 0, 0.55)
+        border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.10)
+        z: 75
+        Column {
+            id: hudColumn
+            x: 10 * videoHud.hudScale; y: 7 * videoHud.hudScale; spacing: 1 * videoHud.hudScale
+            Text {
+                visible: (videoHud.items & 1) !== 0
+                text: qsTr("帧率") + "  " + (veyra.submitFpsKnown ? veyra.submitFps.toFixed(1) : "—") + " fps"
+                color: veyra.submitFpsKnown ? Theme.ok : Theme.t3
+                font.family: Theme.fontMono; font.pixelSize: 13 * videoHud.hudScale; font.weight: Font.DemiBold
+            }
+            // 1% low：最近 10 秒提交间隔的 99 分位，卡顿感受的主要指标。
+            Text {
+                visible: (videoHud.items & 2) !== 0
+                text: qsTr("1% low") + "  " + (veyra.submitLowFpsKnown ? veyra.submitLowFps.toFixed(1) : "—") + " fps"
+                color: Theme.t2; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+            Text {
+                visible: (videoHud.items & 4) !== 0
+                text: qsTr("采集延迟") + "  " + (veyra.captureDriverAgeP50Ms > 0 ? veyra.captureDriverAgeP50Ms.toFixed(1) : "—") + " ms"
+                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+            // 引擎段：采集回调 → Present（含补帧保持与图提交）。
+            Text {
+                visible: (videoHud.items & 8) !== 0
+                text: qsTr("引擎延迟") + "  " + (veyra.captureToPresentP50Ms > 0 ? veyra.captureToPresentP50Ms.toFixed(1) : "—") + " ms"
+                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+            // 上屏段：Present → 屏幕真正显示的那次刷新（PresentMon ETW 优先）。
+            Text {
+                visible: (videoHud.items & 16) !== 0
+                text: qsTr("上屏等待") + (veyra.presentMonKnown ? " (PM)" : "") + "  "
+                      + (videoHud.scanoutMs > 0 ? videoHud.scanoutMs.toFixed(1) : "—") + " ms"
+                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+            Text {
+                visible: (videoHud.items & 32) !== 0
+                text: qsTr("上屏总延迟") + "  "
+                      + (videoHud.totalMs > 0 ? (videoHud.scanoutKnown ? "" : "≥") + videoHud.totalMs.toFixed(1) : "—") + " ms"
+                color: Theme.t1; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+            Text {
+                visible: (videoHud.items & 64) !== 0
+                text: qsTr("处理耗时") + "  " + (veyra.chainTotalMsKnown ? veyra.chainTotalMs.toFixed(1) : "—") + " ms"
+                color: Theme.t3; font.family: Theme.fontMono; font.pixelSize: 12 * videoHud.hudScale
+            }
+        }
+    }
     // Shared mask input follows the exact native host across list/node/cinema/fullscreen.
     ScreenCropEditor {
         id: screenCrop
@@ -1067,6 +1159,26 @@ Window {
     Shortcut { sequence: "T"; onActivated: veyra.cycleSubtitle(false) }
     Shortcut { sequence: "Y"; onActivated: veyra.cycleSubtitle(true) }
 
+    // 区域录制: drag the rectangle on a dim full-screen window; the take starts
+    // a moment after it hides so the overlay is not in the file.
+    RegionSelect {
+        id: regionSelect
+        onSelected: function(x, y, w, h) {
+            veyra.setRecordRegion(x, y, w, h)
+            regionStart.restart()
+        }
+    }
+    Timer {
+        id: regionStart
+        interval: 400
+        repeat: false
+        onTriggered: veyra.startRecording("region")
+    }
+    Connections {
+        target: veyra
+        function onRequestRegionSelection() { regionSelect.begin(root.screen) }
+    }
+
     // Toasts: a refused edit, a finished export, a failed open.
     UpdateBanner {
         id: updateBanner
@@ -1226,7 +1338,8 @@ Window {
             onboarding.close()
             // A dialog key opens the dialog; anything else is a page.
             if (p === "network" || p === "capture" || p === "ps5" || p === "moonlight" || p === "xbox" || p === "screen"
-                || p === "subtitle" || p === "translation" || p === "audio" || p === "save" || p === "manage") {
+                || p === "subtitle" || p === "translation" || p === "audio" || p === "save" || p === "manage"
+                || p === "hud") {
                 dialogs.open(p)
                 return
             }

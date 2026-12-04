@@ -210,6 +210,12 @@ Item {
         dialogHost: host
     }
 
+    // --- 帧率 HUD 设置 -----------------------------------------------------
+    HudSettingsDialog {
+        id: hudSettings
+        dialogHost: host
+    }
+
     // --- 另存为预设 -------------------------------------------------------
     // The design lists every part that will be saved before asking for a name, so
     // the user can see what they are about to store.

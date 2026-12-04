@@ -4867,6 +4867,10 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     // (a VFG pair skipped for budget resets history) for same-EXE A/B runs.
     static const bool vfgSkipResetsHistory=GetEnvironmentVariableW(L"VEYRA_TEST_VFG_SKIP_RESETS_HISTORY",nullptr,0)>0;
     auto decision=fgBackendAvailable?(admitFg?admitFg(out.batch,resetFg):FgDecision::Evaluate):FgDecision::Skip;
+    // A repeated picture is a skip to everything below. Remember why, so the
+    // controller's cost observers can leave the pair out.
+    out.fgRepeatSkipped=decision==FgDecision::RepeatSkip;
+    if(out.fgRepeatSkipped)decision=FgDecision::Skip;
     // For VFG a budget seed is a hidden reset Run whose only purpose is to keep
     // history; recording B below keeps it without any Run.
     if(vfgBackend_&&decision==FgDecision::Seed&&historyValid&&!vfgSkipResetsHistory)decision=FgDecision::Skip;
@@ -4930,13 +4934,46 @@ bool EnhanceGraph::process(const AVFrame* frame, double ptsMs, bool reset, Frame
     }
     // Live HUD Lock learns from this real frame against the previous one (enhanced colours).
     if(hudLock_&&!hudLock_->update(list,tracker_,parity,!prevValid_))veyra::log::warn("hud-lock","update skipped");
-    composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
-    if(!runFg)gpuTimer_.resolve(list);
-    if (!submitGraph(slot)) return false;
-    if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
-    if(!runFg)gpuTimer_.submitted(ring_->lastSignaledValue());
-    out.videoFenceValue = ring_->lastSignaledValue();
-    out.videoFenceObject = ring_->fence();
+      composeExclusion(list,parity,parity,exclusionUi_[parity]!=nullptr,!reset&&prevValid_);
+      // 重复帧不插帧: a repeated picture runs no model, but the pair still owns the
+      // output slot it would have filled. Copy the finished real frame into the
+      // generated texture on THIS list. An extra acquire+submit per repeat pair
+      // starves the command ring (field 2026-12-02: the engine stalled with the
+      // video PTS frozen), so the copy has to ride the list that is already being
+      // submitted. A model run on an identical pair returns exactly this picture,
+      // so the copy is what the interpolation would have produced; without it the
+      // pair loses a present and the rate falls with the source's repeats
+      // (measured 120 -> 108/90).
+      const bool duplicatePair=out.fgRepeatSkipped&&vfgBackend_&&!resetFg&&out.fgCandidates>0;
+      if(duplicatePair){
+          ID3D12Resource* dupSource=exclusionVideo_[parity]?exclusionVideo_[parity].Get():videoFrame_[parity].Get();
+          tracker_.transition(list,dupSource,D3D12_RESOURCE_STATE_COPY_SOURCE);
+          tracker_.transition(list,genFrame_[parity].Get(),D3D12_RESOURCE_STATE_COPY_DEST);
+          list->CopyResource(genFrame_[parity].Get(),dupSource);
+          tracker_.transition(list,dupSource,D3D12_RESOURCE_STATE_COMMON);
+          composeHudLock(list,parity,1-parity,false);
+          composeHudProtect(list,parity,parity,1,outputMultiplier);
+          composeExclusion(list,parity+2,1-parity,false,true,false);
+          tracker_.transition(list,genFrame_[parity].Get(),D3D12_RESOURCE_STATE_COMMON);
+      }
+      if(!runFg)gpuTimer_.resolve(list);
+      if (!submitGraph(slot)) return false;
+      if(hudProtect_)hudProtect_->submitted(ring_->lastSignaledValue());
+      if(!runFg)gpuTimer_.submitted(ring_->lastSignaledValue());
+      out.videoFenceValue = ring_->lastSignaledValue();
+      out.videoFenceObject = ring_->fence();
+      if(duplicatePair){
+          out.hasGenerated=true;out.genSlot=parity;
+          out.genFenceValue=out.videoFenceValue;out.genFenceObject=out.videoFenceObject;
+          out.generatedPtsMs=(prevPtsMs_+ptsMs)*0.5;
+          ++metrics_.fgSubmittedCandidates;
+          BatchFrame d;d.identity=out.batch.identity;d.kind=FrameKind::Generated;d.validity=GenerationValidity::Pending;d.subframe=1;
+          d.pts100ns=FrameBatch::interpolate(out.batch.a100ns,out.batch.b100ns,1,outputMultiplier);
+          d.lease=std::make_shared<FrameLease>();d.lease->texture=genFrame_[parity];d.lease->slot=parity;
+          d.lease->readyFence=out.genFenceValue;d.lease->readyFenceObject=out.genFenceObject;generatedLeases_[parity]=d.lease;out.batch.append(std::move(d));
+          static uint64_t dupDiag=0;
+          if(++dupDiag%600==1)veyra::log::info("fg-dup",std::format("repeat pair duplicated slot={} genPtsMs={:.3f} batchFrames={}",parity,out.generatedPtsMs,out.batch.count));
+      }
 
     // FG reads enhanced SDR color, not the pre-NR guidance input.
     if (runFg && fgCreated()) {

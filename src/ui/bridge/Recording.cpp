@@ -19,6 +19,16 @@ int QmlPlayerBridge::recordingBitrateMbps() const { return std::clamp(impl_->pre
 int QmlPlayerBridge::recordingFpsLimit() const { return std::clamp(impl_->prefInt("recordFps", 0), 0, 240); }
 bool QmlPlayerBridge::recordingHevc() const { return impl_->prefBool("recordHevc", false); }
 bool QmlPlayerBridge::recordingAudio() const { return impl_->prefBool("recordAudio", true); }
+// 录制界面: the window as shown (picture plus panels) rather than the clean
+// picture. Off by default: an ordinary take records the processed picture
+// through the pipeline; on, the take goes through WindowCaptureFeeder.
+bool QmlPlayerBridge::recordingUi() const { return impl_->prefBool("recordUi", false); }
+// 全屏录制: the screen and the system sound, with no Veyra source - for a PC
+// game Veyra does not play itself.
+bool QmlPlayerBridge::recordingFullscreen() const { return impl_->prefBool("recordFullscreen", false); }
+// 区域录制: only the dragged rectangle of the screen.
+bool QmlPlayerBridge::recordingRegion() const { return impl_->prefBool("recordRegion", false); }
+int QmlPlayerBridge::recordRegionW() const { return impl_->prefInt("recordRegionW", 0); }
 bool QmlPlayerBridge::recording() const { return impl_->recordingState.value("active").toBool(); }
 QVariantMap QmlPlayerBridge::recordingState() const { return impl_->recordingState; }
 
@@ -39,9 +49,30 @@ engine::RecordingSettings QmlPlayerBridge::recordingOptions() const {
     options.fpsLimit = uint32_t(std::max(0, recordingFpsLimit()));
     options.cfr = impl_->prefBool("recordCfr", false);
     options.audio = recordingAudio();
+    options.ui = recordingUi() || recordingFullscreen() || recordingRegion();
+    // 全屏/区域录制 take the sound from the system loopback: Veyra is not the
+    // one playing, so its renderer tap would stay silent.
+    options.systemAudio = recordingFullscreen() || recordingRegion();
+    if (recordingRegion()) {
+        options.regionX = impl_->prefInt("recordRegionX", 0);
+        options.regionY = impl_->prefInt("recordRegionY", 0);
+        options.regionW = uint32_t(std::max(0, impl_->prefInt("recordRegionW", 0)));
+        options.regionH = uint32_t(std::max(0, impl_->prefInt("recordRegionH", 0)));
+    }
+    // 录制界面 needs Veyra's main window to capture, the one attachMainWindow()
+    // handed over; without it the feeder refuses (录制界面需要 Veyra 的主窗口).
+    // The video host is never captured: WGC on it grabs the whole HDR monitor
+    // and makes the screen flash (field report, 2026-11-26). Ordinary playback
+    // stays on the pipeline (纯画面), whose recording already carries the picture
+    // and the HUD blended into the swapchain, flash-free.
+    if (options.ui && impl_->mainWindow) {
+        options.window = uint64_t(impl_->mainWindow->winId());
+    }
     options.microphone = recordingMicrophone();
     options.microphoneId = recordingMicrophoneId().toStdWString();
     options.microphoneTrack = recordingMicrophoneTrack();
+    // 麦克风增强 (Pro page): 0 off, 3 strongest; only used while mixed into the sound.
+    options.micBoost = std::clamp(impl_->prefInt("recordMicBoost", 0), 0, 3);
     options.splitSeconds = uint32_t(std::clamp(impl_->prefInt("recordSplitSeconds", 0), 0, 86400));
     options.splitBytes = uint64_t(std::clamp(impl_->prefInt("recordSplitMiB", 0), 0, 1048576)) << 20;
     // NVENC tuning (设置 → 录制): two-pass and psycho-visual AQ, both off by default.
@@ -75,7 +106,15 @@ static void logRecordingRequest(const char* what, const QString& source, const Q
 bool QmlPlayerBridge::startRecording(const QString& source) {
     const QString binding=source==QLatin1String("shortcut")?shortcuts().value("record").toString():QString();
     if (recording()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=already-recording"); emit notice(tr("录制已在进行中"), true); return false; }
-    if (!hasSource()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("没有正在播放的画面，无法录制"), true); return false; }
+    // 全屏/区域录制 need no Veyra source: the game behind is the picture.
+    if (!hasSource() && !recordingFullscreen() && !recordingRegion()) { logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "refused=no-source"); emit notice(tr("没有正在播放的画面，无法录制"), true); return false; }
+    // 区域录制: ask for the rectangle first; the overlay calls back with it and
+    // starts the take.
+    if (recordingRegion() && recordRegionW() <= 0) {
+        logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requesting-region");
+        emit requestRegionSelection();
+        return false;
+    }
     logRecordingRequest("start", source, binding, impl_->lastShortcutKey, "requested");
     std::wstring error;
     if (!impl_->engine.requestRecording(recordingOptions(), error)) { emit notice(uiText(error), true); return false; }
@@ -220,6 +259,16 @@ void QmlPlayerBridge::refreshMicrophones() {
     emit microphoneDevicesChanged();
 }
 
+// 区域录制: the overlay passes the dragged rectangle in monitor pixels; the
+// next start uses it.
+void QmlPlayerBridge::setRecordRegion(int x,int y,int w,int h) {
+    setPreference(QStringLiteral("recordRegionX"), x);
+    setPreference(QStringLiteral("recordRegionY"), y);
+    setPreference(QStringLiteral("recordRegionW"), w);
+    setPreference(QStringLiteral("recordRegionH"), h);
+    veyra::log::info("ui-record", std::format("region x={} y={} {}x{}", x, y, w, h));
+}
+
 void QmlPlayerBridge::chooseRecordingDirectory() {
     const QString dir = QFileDialog::getExistingDirectory(nullptr, tr("选择录制保存位置"), recordingDirectory());
     if (!dir.isEmpty()) setPreference(QStringLiteral("recordDir"), dir);
@@ -306,6 +355,7 @@ void QmlPlayerBridge::openPs5Dialog() { emit navigate(QStringLiteral("ps5")); }
 void QmlPlayerBridge::openScreenCaptureDialog() { emit navigate(QStringLiteral("screen")); }
 void QmlPlayerBridge::openAudioDialog() { emit navigate(QStringLiteral("audio")); }
 void QmlPlayerBridge::openSubtitleDialog() { emit navigate(QStringLiteral("subtitle")); }
+void QmlPlayerBridge::openHudDialog() { emit navigate(QStringLiteral("hud")); }
 
 
 } // namespace veyra::ui

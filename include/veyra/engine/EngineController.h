@@ -13,6 +13,7 @@
 #include "veyra/engine/EnhancementSettings.h"
 #include "veyra/engine/EffectChain.h"
 #include "veyra/engine/PresentationSettings.h"
+#include "veyra/engine/VideoOverlay.h"
 #include "veyra/diagnostics/FrameMetrics.h"
 #include "veyra/engine/PreviewView.h"
 #include "veyra/engine/EngineWatchdog.h"
@@ -31,7 +32,9 @@
 #include "veyra/sink/VideoEncoder.h"
 #include "veyra/engine/ExportOptions.h"
 #include "veyra/engine/LiveRecorder.h"
+#include "veyra/engine/WindowCaptureFeeder.h"
 #include "veyra/engine/VirtualCamera.h"
+#include "veyra/engine/StreamShare.h"
 #include "veyra/engine/ScreenTextCapture.h"
 #include "veyra/engine/ConsoleAimReadback.h"
 #include "veyra/engine/DisplayStateService.h"
@@ -319,6 +322,9 @@ public:
     bool setPlaybackRate(double rate);
     void setFullscreenMemoryProtection(bool enabled);
     void setFullscreenFrameStats(int corner){fullscreenFrameStatsCorner_=corner;}
+    // VideoOverlay.h. Any thread; the owner thread hands it to the presenter
+    // before the frame that shows it is processed.
+    void setVideoOverlay(VideoOverlay overlay);
     void observeHdrCoverage(bool on){hdrCoverageObserved_=on;}
     void previewView(PreviewView view){if(!std::isfinite(view.zoom)||!std::isfinite(view.centerX)||!std::isfinite(view.centerY)||!std::isfinite(view.displayAspect)||view.displayAspect<0||view.mode<0||view.mode>PreviewView::kAdaptiveWideMode)return;std::lock_guard lock(mutex_);view.zoom=std::clamp(view.zoom,.05f,64.0f);view.adaptivePreservation=std::clamp(view.adaptivePreservation,0,100);view.adaptiveZoom=std::clamp(view.adaptiveZoom,0,15);if(view.displayAspect==0)view.displayAspect=previewView_.displayAspect;view.rotationDegrees=previewView_.rotationDegrees;view.userQuarterTurns=previewView_.userQuarterTurns;previewView_=view;}
     bool rotatePreviewClockwise(uint64_t session){std::lock_guard lock(mutex_);if(session!=snapshot_.sessionId||(!snapshot_.running&&!snapshot_.image))return false;previewView_.rotateClockwise();return true;}
@@ -394,6 +400,13 @@ private:
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
+    // 录制界面: a recorder of its own, fed by WindowCaptureFeeder from Veyra's
+    // window instead of the presenter, so the picture's latency is untouched.
+    std::unique_ptr<LiveRecorder> uiRecorder_=std::make_unique<LiveRecorder>();
+    // Declared after uiRecorder_ so the feeder thread stops before it goes.
+    WindowCaptureFeeder uiFeeder_;
+    // The recorder the last start used: the interface polls and stops that one.
+    LiveRecorder* activeRecorder_=recorder_.get();
     // The instant replay buffer, a second recorder; both take the presented
     // frame through captures_.
     std::unique_ptr<LiveRecorder> replay_=std::make_unique<LiveRecorder>(true);
@@ -404,6 +417,9 @@ private:
     ConsoleAimReadback aimReadback_;
     PresentCaptureFanout observedCaptures_{outputCaptures_,aimReadback_};
     PresentCaptureFanout captures_{recordingCaptures_,observedCaptures_};
+    // Bundled Sunshine fork: publishes the presented frame as a cross-process shared texture.
+    StreamShare streamShare_;
+    PresentCaptureFanout capturesWithShare_{captures_,streamShare_};
     // Declared before worker_: it outlives the engine thread's presenters.
     DisplayStateService displayStates_;
     std::thread worker_;
@@ -432,6 +448,7 @@ private:
     std::atomic<double> requestedPlaybackRate_{1};
     std::atomic<bool> fullscreenMemoryProtection_{false};
     std::atomic<int> fullscreenFrameStatsCorner_{-1};
+    std::mutex overlayMutex_;VideoOverlay overlayPending_;std::atomic<uint64_t> overlayVersion_{0};uint64_t overlayForwarded_=0; // owner thread
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     std::atomic<bool> remotePlayTouchpadPressOnly_{false};
 #endif

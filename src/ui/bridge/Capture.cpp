@@ -1,5 +1,6 @@
 // QML bridge: Capture responsibilities.
 #include "../QmlPlayerBridge_p.h"
+#include "veyra/engine/LatencyStats.h"
 #include "veyra/source/WasapiAudioInput.h"
 #include "VirtualCaptureAudioSetup.h"
 #include <dxgi1_6.h>
@@ -307,6 +308,14 @@ QString QmlPlayerBridge::captureMagewellStatus() const {
         return tr("找不到美乐威运行库 LibMWCapture.dll（应在软件的 runtime\\magewell 文件夹里，或装美乐威驱动/SDK）");
     return veyra::ui::i18n::text(source::magewell::statusText());
 }
+// 采集卡自身延迟：驱动帧时间戳到回调，和 capture-driver-age 日志同源。
+double QmlPlayerBridge::captureDriverAgeP50Ms() const { return source::captureDriverAgeP50Ms(); }
+double QmlPlayerBridge::captureDriverAgeP95Ms() const { return source::captureDriverAgeP95Ms(); }
+// 引擎段与上屏段（LatencyStats.h）。三段相加就是「上屏总延迟」。
+double QmlPlayerBridge::captureToPresentP50Ms() const { return engine::captureToPresentP50Ms(); }
+double QmlPlayerBridge::captureToPresentP95Ms() const { return engine::captureToPresentP95Ms(); }
+double QmlPlayerBridge::displayScanoutP50Ms() const { return engine::displayScanoutP50Ms(); }
+double QmlPlayerBridge::displayScanoutP95Ms() const { return engine::displayScanoutP95Ms(); }
 bool QmlPlayerBridge::captureVirtualAudioInstalled() const { return impl_->captureVirtualAudioInstalled; }
 static bool captureVirtualAudioRemovalBlockedBy(const engine::PlayerSnapshot& snapshot) {
     return snapshot.transport == engine::TransportState::Opening ||
@@ -767,6 +776,14 @@ bool QmlPlayerBridge::applyScreenCrop(int left,int top,int right,int bottom) {
     impl_->savePrefs();
     emit captureChanged();
     return true;
+}
+// 录制界面: the main window a take of the interface captures through
+// WindowCaptureFeeder (recordingOptions() reads its handle). Only a window whose
+// native handle already exists is matched, so the lookup never creates one for
+// the QML windows that are still hidden.
+void QmlPlayerBridge::attachMainWindow(qulonglong nativeHandle) {
+    for (auto* window:QGuiApplication::allWindows())
+        if (window->handle()&&qulonglong(window->winId())==nativeHandle) { impl_->mainWindow=window; break; }
 }
 QString QmlPlayerBridge::screenTargetId() const { return impl_->screenTarget; }
 void QmlPlayerBridge::setScreenTargetId(const QString& value) {

@@ -63,6 +63,7 @@ VTelemetryValue 1.0 VTelemetryValue.qml
 AnrDownloadRow 1.0 AnrDownloadRow.qml
 SponsorPanel 1.0 SponsorPanel.qml
 RotateButton 1.0 RotateButton.qml
+RegionSelect 1.0 RegionSelect.qml
 
 
 # Professional-view reusable components
@@ -110,5 +111,6 @@ ScreenSourceDialog 1.0 ScreenSourceDialog.qml
 SubtitleSettingsDialog 1.0 SubtitleSettingsDialog.qml
 LiveTranslationDialog 1.0 LiveTranslationDialog.qml
 AudioSettingsDialog 1.0 AudioSettingsDialog.qml
+HudSettingsDialog 1.0 HudSettingsDialog.qml
 SavePresetDialog 1.0 SavePresetDialog.qml
 ManagePresetsDialog 1.0 ManagePresetsDialog.qml

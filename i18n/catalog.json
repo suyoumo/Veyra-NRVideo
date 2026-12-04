@@ -3251,6 +3251,19 @@
    "ru": "Auto HUD-блокировка не может быть запущена"
   },
   {
+   "zh": "HUD 贴顶时会挡住游戏自己的界面；往下挪一截，数值仍然实时刷新",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "HUD 貼頂時會擋住遊戲自己的介面；往下挪一截，數值仍然即時刷新",
+   "en": "A HUD pinned to the top can cover the game's own interface; move it down a bit and the values still update in real time.",
+   "ja": "HUD を上端に貼り付けるとゲーム自体の UI を隠すことがあります。少し下げても数値はリアルタイムに更新されます。",
+   "ko": "HUD를 화면 맨 위에 붙이면 게임 자체 UI를 가릴 수 있습니다. 조금 내려도 값은 실시간으로 갱신됩니다.",
+   "es": "Un HUD pegado al borde superior puede tapar la interfaz del propio juego; bájalo un poco y los valores seguirán actualizándose en tiempo real.",
+   "fr": "Un HUD collé au bord supérieur peut masquer l'interface du jeu ; descendez-le un peu, les valeurs continuent de s'actualiser en temps réel.",
+   "de": "Ein HUD direkt am oberen Rand kann die eigene Oberfläche des Spiels verdecken; etwas nach unten verschieben – die Werte werden weiterhin in Echtzeit aktualisiert.",
+   "pt-BR": "Um HUD colado à borda superior pode cobrir a interface do próprio jogo; desça-o um pouco e os valores continuam atualizando em tempo real.",
+   "ru": "HUD у верхнего края может перекрывать собственный интерфейс игры; сдвиньте его немного вниз — значения по-прежнему обновляются в реальном времени."
+  },
+  {
    "zh": "IP 或主机名，端口不是 47989 时写成 192.168.1.20:47989",
    "src": "qml/PcSourceDialog.qml",
    "zh-TW": "IP 或主機名，端口不是 47989 時寫成 192.168.1.20:47989",
@@ -4289,6 +4302,19 @@
    "de": "Die PS5 ist immer noch mit einer Streaming-Sitzung beschäftigt; beenden Sie den anderen Stream oder versuchen Sie es später erneut. Keine Notwendigkeit, wieder zu paaren.",
    "pt-BR": "O PS5 ainda está ocupado com uma sessão de streaming; termine o outro fluxo ou tente novamente mais tarde. Não há necessidade de emparelhar novamente.",
    "ru": "PS5 по-прежнему занят потоковой сессией; закончите другой поток или попробуйте позже. Не нужно снова спариваться."
+  },
+  {
+   "zh": "PS5 唤醒",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "PS5 喚醒",
+   "en": "PS5 Wake",
+   "ja": "PS5 起動",
+   "ko": "PS5 깨우기",
+   "es": "Activar PS5",
+   "fr": "Réveiller PS5",
+   "de": "PS5 aufwecken",
+   "pt-BR": "Ligar PS5",
+   "ru": "Разбудить PS5"
   },
   {
    "zh": "PS5 已结束或拒绝串流，请检查主机状态后重新连接。",
@@ -6384,6 +6410,19 @@
    "ru": "Под пунктом «Формат пикселей» показаны варианты, доступные для выбранного разрешения и частоты кадров. У распространённых форматов есть следующие различия."
   },
   {
+   "zh": "「置顶」贴住画面上边缘；左上/右上按下面的下移量留出空间",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "「置頂」貼住畫面上邊緣；左上/右上按下面的下移量留出空間",
+   "en": "The pinned options sit flush with the top edge of the picture; top left and top right leave space according to the offset below.",
+   "ja": "「上端固定」は画面の上端に密着します。左上・右上は下の下げ幅に合わせて余白を空けます。",
+   "ko": "‘상단 고정’은 화면 위쪽 가장자리에 붙습니다. 왼쪽 위/오른쪽 위는 아래 오프셋만큼 여백을 둡니다.",
+   "es": "Las opciones fijadas quedan pegadas al borde superior de la imagen; arriba a la izquierda y a la derecha dejan espacio según el desplazamiento de abajo.",
+   "fr": "Les options épinglées restent collées au bord supérieur de l'image ; en haut à gauche et à droite laissent un espace selon le décalage ci-dessous.",
+   "de": "Die fixierten Optionen sitzen bündig an der Oberkante des Bildes; oben links und rechts lassen entsprechend dem Versatz unten Platz.",
+   "pt-BR": "As opções fixadas ficam coladas à borda superior da imagem; superior esquerdo e direito deixam espaço conforme o deslocamento abaixo.",
+   "ru": "Варианты «закреплено» прилегают к верхнему краю изображения; слева и справа вверху оставляют отступ согласно смещению ниже."
+  },
+  {
    "zh": "一键推荐",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "一鍵推薦",
@@ -6514,6 +6553,32 @@
    "ru": "Предыдущий элемент"
   },
   {
+   "zh": "上屏总延迟",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "上屏總延遲",
+   "en": "Total scanout latency",
+   "ja": "スキャンアウト合計遅延",
+   "ko": "스캔아웃 총 지연",
+   "es": "Latencia total de scanout",
+   "fr": "Latence totale de scanout",
+   "de": "Gesamte Scanout-Latenz",
+   "pt-BR": "Latência total de scanout",
+   "ru": "Общая задержка вывода"
+  },
+  {
+   "zh": "上屏等待",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "上屏等待",
+   "en": "Scanout wait",
+   "ja": "スキャンアウト待ち",
+   "ko": "스캔아웃 대기",
+   "es": "Espera de scanout",
+   "fr": "Attente de scanout",
+   "de": "Scanout-Wartezeit",
+   "pt-BR": "Espera de scanout",
+   "ru": "Ожидание вывода"
+  },
+  {
    "zh": "上次",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "上次",
@@ -6642,6 +6707,19 @@
    "de": "Nach oben",
    "pt-BR": "Mover para cima",
    "ru": "Вверх"
+  },
+  {
+   "zh": "上边距 / 下移量",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "上邊距 / 下移量",
+   "en": "Top margin / Offset",
+   "ja": "上マージン / 下げ幅",
+   "ko": "위쪽 여백 / 오프셋",
+   "es": "Margen superior / Desplazamiento",
+   "fr": "Marge supérieure / Décalage",
+   "de": "Oberer Rand / Versatz",
+   "pt-BR": "Margem superior / Deslocamento",
+   "ru": "Верхний отступ / Смещение"
   },
   {
    "zh": "上限 %1 nit 未被触及（滚降区 %2% · 暗部提升区 %3%）",
@@ -8438,6 +8516,19 @@
    "ru": "Обнаружение лица · общие для всех узлов красоты"
   },
   {
+   "zh": "仅「左上」「右上」生效；0 px = 贴住画面上边缘，「置顶」两项也贴边",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "僅「左上」「右上」生效；0 px = 貼住畫面上邊緣，「置頂」兩項也貼邊",
+   "en": "Applies only to Top left and Top right; 0 px = flush with the top edge of the picture; the two pinned options are flush too.",
+   "ja": "「左上」「右上」のみ有効。0 px = 画面の上端に密着。「上端固定」の 2 項目も上端に密着します。",
+   "ko": "‘왼쪽 위’와 ‘오른쪽 위’에만 적용됩니다. 0 px = 화면 위쪽 가장자리에 붙음, ‘상단 고정’ 두 항목도 가장자리에 붙습니다.",
+   "es": "Solo se aplica a «Arriba a la izquierda» y «Arriba a la derecha»; 0 px = pegado al borde superior de la imagen; las dos opciones fijadas también quedan pegadas.",
+   "fr": "S'applique uniquement à « En haut à gauche » et « En haut à droite » ; 0 px = collé au bord supérieur de l'image ; les deux options épinglées sont également collées.",
+   "de": "Gilt nur für „Oben links“ und „Oben rechts“; 0 px = bündig an der Oberkante des Bildes; die beiden fixierten Optionen sitzen ebenfalls am Rand.",
+   "pt-BR": "Aplica-se apenas a “Superior esquerdo” e “Superior direito”; 0 px = colado à borda superior da imagem; as duas opções fixadas também ficam coladas.",
+   "ru": "Действует только для «Слева вверху» и «Справа вверху»; 0 px = вплотную к верхнему краю изображения; два варианта «закреплено» тоже прилегают к краю."
+  },
+  {
    "zh": "仅为当前软件路径配置窗口和全屏 G-SYNC，可恢复原设置；显示器和驱动的 G-SYNC 总开关仍需开启。",
    "src": "src/ui/NvidiaVrrProfileController.cpp",
    "zh-TW": "僅為目前軟體路徑設定視窗和全螢幕 G-SYNC，可還原原設定；顯示器和驅動程式的 G-SYNC 總開關仍需開啟。",
@@ -8737,6 +8828,32 @@
    "ru": "Bitstream first Dolby / DTS Прохождение декодирования"
   },
   {
+   "zh": "位置",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "位置",
+   "en": "Position",
+   "ja": "位置",
+   "ko": "위치",
+   "es": "Posición",
+   "fr": "Position",
+   "de": "Position",
+   "pt-BR": "Posição",
+   "ru": "Положение"
+  },
+  {
+   "zh": "位置 / 大小 / 显示内容 · 改动立即生效",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "位置 / 大小 / 顯示內容 · 改動立即生效",
+   "en": "Position / Size / Display items · Changes apply immediately",
+   "ja": "位置 / サイズ / 表示項目 · 変更はすぐ反映",
+   "ko": "위치 / 크기 / 표시 항목 · 변경 사항 즉시 적용",
+   "es": "Posición / Tamaño / Elementos mostrados · Los cambios se aplican al instante",
+   "fr": "Position / Taille / Éléments affichés · Les modifications s'appliquent immédiatement",
+   "de": "Position / Größe / Angezeigte Elemente · Änderungen sofort wirksam",
+   "pt-BR": "Posição / Tamanho / Itens exibidos · As alterações são aplicadas na hora",
+   "ru": "Положение / Размер / Отображаемые элементы · Изменения применяются сразу"
+  },
+  {
    "zh": "低",
    "src": "qml/AntiAliasEditor.qml",
    "zh-TW": "低",
@@ -8800,6 +8917,19 @@
    "de": "Geringe Latenz · NR zuerst, dann SR",
    "pt-BR": "Baixa latência · NR primeiro, depois SR",
    "ru": "Низкая задержка: сначала NR, затем SR"
+  },
+  {
+   "zh": "低延迟上屏",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "低延遲上屏",
+   "en": "Low-latency scanout",
+   "ja": "低遅延スキャンアウト",
+   "ko": "저지연 스캔아웃",
+   "es": "Scanout de baja latencia",
+   "fr": "Scanout à faible latence",
+   "de": "Scanout mit niedriger Latenz",
+   "pt-BR": "Scanout de baixa latência",
+   "ru": "Вывод с низкой задержкой"
   },
   {
    "zh": "低延迟模式 · 补帧暂停",
@@ -9972,6 +10102,19 @@
    "ru": "Исключение эффекта места после эффектов изображения и до генерации кадра."
   },
   {
+   "zh": "全部内容关掉时 HUD 自动隐藏。想做「只显示帧率」，把除「帧率」以外的开关都关掉即可。",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "全部內容關掉時 HUD 自動隱藏。想做「只顯示幀率」，把除「幀率」以外的開關都關掉即可。",
+   "en": "The HUD hides automatically when all items are off. For a frame-rate-only HUD, turn off every switch except Frame rate.",
+   "ja": "すべての項目をオフにすると HUD は自動的に非表示になります。「フレームレートだけ表示」したい場合は、フレームレート以外のスイッチをすべてオフにしてください。",
+   "ko": "모든 항목을 끄면 HUD가 자동으로 숨겨집니다. ‘프레임률만 표시’하려면 프레임률 외의 스위치를 모두 끄면 됩니다.",
+   "es": "El HUD se oculta automáticamente cuando todos los elementos están desactivados. Para mostrar solo la tasa de fotogramas, desactiva todos los interruptores excepto Tasa de fotogramas.",
+   "fr": "Le HUD se masque automatiquement lorsque tous les éléments sont désactivés. Pour n'afficher que la fréquence d'images, désactivez tous les interrupteurs sauf Fréquence d'images.",
+   "de": "Sind alle Elemente aus, blendet sich das HUD automatisch aus. Für „nur Bildrate“ alle Schalter außer Bildrate ausschalten.",
+   "pt-BR": "O HUD fica oculto automaticamente quando todos os itens estão desligados. Para mostrar só a taxa de quadros, desligue todos os interruptores exceto Taxa de quadros.",
+   "ru": "Когда все элементы выключены, HUD скрывается автоматически. Чтобы оставить только частоту кадров, выключите все переключатели, кроме «Частота кадров»."
+  },
+  {
    "zh": "全部显卡",
    "src": "qml/ProPerfOrbs.qml",
    "zh-TW": "全部顯示卡",
@@ -10244,6 +10387,19 @@
    "de": "Wenn aus, Erweiterung, Frame-Generierung und Export verwenden Sie die leistungsstärkste GPU",
    "pt-BR": "Quando desligado, aprimoramento, geração de quadros e exportação usar o mais poderoso GPU",
    "ru": "При выключении, улучшении, генерации кадров и экспорте используют самые мощные GPU"
+  },
+  {
+   "zh": "关闭时按手动选的倍率 · 默认关闭",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "關閉時按手動選的倍率 · 默認關閉",
+   "en": "Off uses the manually selected multiplier. Off by default",
+   "ja": "オフの場合は手動で選んだ倍率を使います。既定はオフ",
+   "ko": "끄면 직접 선택한 배율을 사용합니다. 기본값 꺼짐",
+   "es": "Off utiliza el multiplicador seleccionado manualmente.",
+   "fr": "Off utilise le multiplicateur sélectionné manuellement. Off par défaut",
+   "de": "Off verwendet den manuell ausgewählten Multiplikator. Off standardmäßig",
+   "pt-BR": "Desligado usa o multiplicador selecionado manualmente. Desligado por padrão",
+   "ru": "Off использует вручную выбранный множитель. Off по умолчанию"
   },
   {
    "zh": "关闭时这条链路不存在，零开销",
@@ -11910,6 +12066,19 @@
    "ru": "Включает"
   },
   {
+   "zh": "区域",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "區域",
+   "en": "Region",
+   "ja": "範囲",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "区域上边",
    "src": "qml/LiveTranslationDialog.qml",
    "zh-TW": "區域上邊",
@@ -13548,6 +13717,19 @@
    "ru": "Справа вверху"
   },
   {
+   "zh": "右上 · 置顶",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "右上 · 置頂",
+   "en": "Top right · Pinned",
+   "ja": "右上 · 上端固定",
+   "ko": "오른쪽 위 · 상단 고정",
+   "es": "Arriba a la derecha · Fijado",
+   "fr": "En haut à droite · Épinglé",
+   "de": "Oben rechts · Fixiert",
+   "pt-BR": "Superior direito · Fixado",
+   "ru": "Справа вверху · Закреплено"
+  },
+  {
    "zh": "右下",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "右下",
@@ -13912,6 +14094,19 @@
    "ru": "Нет"
   },
   {
+   "zh": "含界面",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "含介面",
+   "en": "With interface",
+   "ja": "インターフェース込み",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "启动与窗口",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "啟動與視窗",
@@ -14157,6 +14352,19 @@
    "de": "Aufwecken",
    "pt-BR": "Ligar",
    "ru": "Разбудить"
+  },
+  {
+   "zh": "唤醒中…",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "喚醒中…",
+   "en": "Waking…",
+   "ja": "起動中…",
+   "ko": "깨우는 중…",
+   "es": "Activando…",
+   "fr": "Réveil…",
+   "de": "Aufwecken…",
+   "pt-BR": "Acordando…",
+   "ru": "Пробуждение…"
   },
   {
    "zh": "唤醒失败（{}）；确认 PS5 处于待机而不是关机。",
@@ -15108,6 +15316,19 @@
    "ru": "Улучшенное"
   },
   {
+   "zh": "增强 ",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "增強 ",
+   "en": "Boost ",
+   "ja": "ブースト ",
+   "ko": "부스트 ",
+   "es": "Refuerzo ",
+   "fr": "Gain ",
+   "de": "Verstärkung ",
+   "pt-BR": "Reforço ",
+   "ru": "Усиление "
+  },
+  {
    "zh": "增强、补帧和导出都在「%1」上运行；切换后重新打开视频生效",
    "src": "src/ui/bridge/Preferences.cpp",
    "zh-TW": "增強、補幀和匯出都在「%1」上執行；切換後重新開啟影片生效",
@@ -15899,6 +16120,19 @@
    "de": "Große Bildvorschau konnte nicht initialisiert werden",
    "pt-BR": "A antevisão da imagem grande falhou ao inicializar",
    "ru": "Превью большого изображения не удалось инициализировать"
+  },
+  {
+   "zh": "大小",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "大小",
+   "en": "Size",
+   "ja": "サイズ",
+   "ko": "크기",
+   "es": "Tamaño",
+   "fr": "Taille",
+   "de": "Größe",
+   "pt-BR": "Tamanho",
+   "ru": "Размер"
   },
   {
    "zh": "失败 · 点击重试",
@@ -18059,6 +18293,19 @@
    "ru": "Слева вверху"
   },
   {
+   "zh": "左上 · 置顶",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "左上 · 置頂",
+   "en": "Top left · Pinned",
+   "ja": "左上 · 上端固定",
+   "ko": "왼쪽 위 · 상단 고정",
+   "es": "Arriba a la izquierda · Fijado",
+   "fr": "En haut à gauche · Épinglé",
+   "de": "Oben links · Fixiert",
+   "pt-BR": "Superior esquerdo · Fixado",
+   "ru": "Слева вверху · Закреплено"
+  },
+  {
    "zh": "左下",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "左下",
@@ -18473,6 +18720,19 @@
    "de": "Wake Request gesendet; verbinden, sobald die PS5 gestartet wurde.",
    "pt-BR": "Pedido de despertar enviado; conecte-se uma vez iniciado o PS5.",
    "ru": "Запрос на пробуждение отправлен; подключитесь, как только PS5 началось."
+  },
+  {
+   "zh": "已发送按键 %1（%2 ms）",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "已發送按鍵 %1（%2 ms）",
+   "en": "Sent button %1 (%2 ms)",
+   "ja": "ボタン %1 を送信しました（%2 ms）",
+   "ko": "버튼 %1 전송됨 (%2 ms)",
+   "es": "Botón %1 enviado (%2 ms)",
+   "fr": "Bouton %1 envoyé (%2 ms)",
+   "de": "Taste %1 gesendet (%2 ms)",
+   "pt-BR": "Botão %1 enviado (%2 ms)",
+   "ru": "Кнопка %1 отправлена (%2 мс)"
   },
   {
    "zh": "已取消",
@@ -19632,6 +19892,19 @@
    "ru": "Частота кадров"
   },
   {
+   "zh": "帧率 HUD",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "幀率 HUD",
+   "en": "Frame rate HUD",
+   "ja": "フレームレート HUD",
+   "ko": "프레임률 HUD",
+   "es": "HUD de tasa de fotogramas",
+   "fr": "HUD de fréquence d'images",
+   "de": "Bildrate-HUD",
+   "pt-BR": "HUD de taxa de quadros",
+   "ru": "HUD частоты кадров"
+  },
+  {
    "zh": "帧率上限",
    "src": "qml/ScreenSourceDialog.qml",
    "zh-TW": "幀率上限",
@@ -19643,6 +19916,45 @@
    "de": "Bildratengrenze",
    "pt-BR": "Limite de taxa de quadros",
    "ru": "Ограничение частоты кадров"
+  },
+  {
+   "zh": "帧率与延迟 HUD",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "幀率與延遲 HUD",
+   "en": "Frame rate & latency HUD",
+   "ja": "フレームレートと遅延 HUD",
+   "ko": "프레임률 및 지연 HUD",
+   "es": "HUD de tasa de fotogramas y latencia",
+   "fr": "HUD de fréquence d'images et de latence",
+   "de": "Bildrate- und Latenz-HUD",
+   "pt-BR": "HUD de taxa de quadros e latência",
+   "ru": "HUD частоты кадров и задержки"
+  },
+  {
+   "zh": "帧率与延迟 HUD 下移",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "幀率與延遲 HUD 下移",
+   "en": "Frame rate & latency HUD offset",
+   "ja": "フレームレートと遅延 HUD の下げ幅",
+   "ko": "프레임률 및 지연 HUD 오프셋",
+   "es": "Desplazamiento del HUD de tasa de fotogramas y latencia",
+   "fr": "Décalage du HUD de fréquence d'images et de latence",
+   "de": "Versatz des Bildrate- und Latenz-HUD",
+   "pt-BR": "Deslocamento do HUD de taxa de quadros e latência",
+   "ru": "Смещение HUD частоты кадров и задержки"
+  },
+  {
+   "zh": "帧率与延迟 HUD：显示 / 位置 / 大小 / 内容",
+   "src": "qml/CineBar.qml",
+   "zh-TW": "幀率與延遲 HUD：顯示 / 位置 / 大小 / 內容",
+   "en": "Frame rate & latency HUD: Display / Position / Size / Items",
+   "ja": "フレームレートと遅延 HUD：表示 / 位置 / サイズ / 項目",
+   "ko": "프레임률 및 지연 HUD: 표시 / 위치 / 크기 / 항목",
+   "es": "HUD de tasa de fotogramas y latencia: Pantalla / Posición / Tamaño / Elementos",
+   "fr": "HUD de fréquence d'images et de latence : Affichage / Position / Taille / Éléments",
+   "de": "Bildrate- und Latenz-HUD: Anzeige / Position / Größe / Elemente",
+   "pt-BR": "HUD de taxa de quadros e latência: Exibição / Posição / Tamanho / Itens",
+   "ru": "HUD частоты кадров и задержки: отображение / положение / размер / элементы"
   },
   {
    "zh": "帧率与节奏",
@@ -19996,6 +20308,19 @@
    "ru": "Новая модель B. Off: унаследованная модель A. Переключение перестраивает NR и может изменить картину."
   },
   {
+   "zh": "开启后录制整个 Veyra 窗口（画面 + 顶栏、右侧面板、HUD）；关闭只录处理后的干净画面",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "開啟後錄製整個 Veyra 視窗（畫面 + 頂欄、右側面板、HUD）；關閉只錄處理後的乾淨畫面",
+   "en": "Record the whole Veyra window (picture plus top bar, right panel and HUD); off records only the clean processed picture",
+   "ja": "Veyra のウィンドウ全体（映像＋上部バー、右パネル、HUD）を録画します。オフのときは処理後のクリーンな映像だけを録画します",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "开启后麦克风在第 2 条音轨，剪辑时可单独调整；普通播放器通常只播放第 1 条",
    "src": "qml/SettingsPage.qml",
    "zh-TW": "開啟後麥克風在第 2 條音軌，剪輯時可單獨調整；一般播放器通常只播放第 1 條",
@@ -20269,6 +20594,19 @@
    "ru": "Кнопка прицеливания"
   },
   {
+   "zh": "引擎延迟",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "引擎延遲",
+   "en": "Engine latency",
+   "ja": "エンジン遅延",
+   "ko": "엔진 지연",
+   "es": "Latencia del motor",
+   "fr": "Latence du moteur",
+   "de": "Engine-Latenz",
+   "pt-BR": "Latência do motor",
+   "ru": "Задержка движка"
+  },
+  {
    "zh": "引擎异常，请查看诊断",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "引擎異常，請查看診斷",
@@ -20358,6 +20696,19 @@
    "de": "Der Motor akzeptierte keine Autoregelung VFG; die vorherige Einstellung wird beibehalten",
    "pt-BR": "O motor não aceitou VFG regulação automática; a configuração anterior é mantida",
    "ru": "Двигатель не принял VFG автоматического регулирования; предыдущая настройка сохранена"
+  },
+  {
+   "zh": "引擎未接受低延迟上屏，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受低延遲上屏，原設定保留",
+   "en": "The engine did not accept low-latency scanout; the previous setting is kept",
+   "ja": "エンジンが低遅延スキャンアウトを受け付けなかったため、元の設定のままです",
+   "ko": "엔진이 저지연 스캔아웃을 받아들이지 않아 이전 설정을 유지합니다",
+   "es": "El motor no aceptó el scanout de baja latencia; el ajuste anterior se mantiene",
+   "fr": "Le moteur n'a pas accepté le scanout à faible latence ; le réglage précédent est conservé",
+   "de": "Die Engine hat den Scanout mit niedriger Latenz nicht übernommen; die vorherige Einstellung bleibt",
+   "pt-BR": "O mecanismo não aceitou o scanout de baixa latência; a configuração anterior foi mantida",
+   "ru": "Движок не принял вывод с низкой задержкой; прежняя настройка сохранена"
   },
   {
    "zh": "引擎未接受光流配置，原设置保留",
@@ -20462,6 +20813,19 @@
    "de": "Der Motor akzeptierte die Bewegungsschätzungsqualität nicht; vorherige Einstellung wurde beibehalten",
    "pt-BR": "O motor não aceitou a qualidade da estimativa de movimento; configuração anterior mantida",
    "ru": "Двигатель не принял качество оценки движения; предыдущая настройка сохранялась."
+  },
+  {
+   "zh": "引擎未接受重复帧不插帧，原设置保留",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "引擎未接受重複幀不插幀，原設定保留",
+   "en": "The engine did not accept skipping interpolation on repeated frames; the previous setting is kept",
+   "ja": "エンジンが重複フレームの補間なしを受け付けなかったため、元の設定のままです",
+   "ko": "엔진이 반복 프레임 보간 안 함을 받아들이지 않아 이전 설정을 유지합니다",
+   "es": "El motor no aceptó omitir la interpolación de fotogramas repetidos; el ajuste anterior se mantiene",
+   "fr": "Le moteur n'a pas accepté l'absence d'interpolation des images répétées ; le réglage précédent est conservé",
+   "de": "Die Engine hat das Nicht-Interpolieren wiederholter Frames nicht übernommen; die vorherige Einstellung bleibt",
+   "pt-BR": "O mecanismo não aceitou não interpolar quadros repetidos; a configuração anterior foi mantida",
+   "ru": "Движок не принял отказ от интерполяции повторяющихся кадров; прежняя настройка сохранена"
   },
   {
    "zh": "引擎未接受默认预设，已保留恢复会话",
@@ -21309,6 +21673,19 @@
    "ru": "Запись сохранена: %1 (%2)"
   },
   {
+   "zh": "录制已停止",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "錄製已停止",
+   "en": "Recording stopped",
+   "ja": "録画は停止しました",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "录制已在进行中",
    "src": "src/engine/LiveRecorder.cpp",
    "zh-TW": "錄製已在進行中",
@@ -21411,6 +21788,32 @@
    "de": "Aufzeichnungsrahmen-Rücklesezeit abgelaufen",
    "pt-BR": "A gravação do frame readback cronometrado",
    "ru": "Запись кадров с обратным зачетом времени"
+  },
+  {
+   "zh": "录制界面",
+   "src": "qml/SettingsPage.qml",
+   "zh-TW": "錄製介面",
+   "en": "Record interface",
+   "ja": "インターフェースも録画",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "录制界面需要 Veyra 的主窗口",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "錄製介面需要 Veyra 的主視窗",
+   "en": "Recording the interface needs Veyra's main window",
+   "ja": "インターフェース録画には Veyra のメインウィンドウが必要です",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
   },
   {
    "zh": "录制目录不存在：%1",
@@ -23311,6 +23714,19 @@
    "ru": "Перетащите края или переместите рамку обрезки · %1 × %2"
   },
   {
+   "zh": "拖动鼠标选择录制区域（Esc 取消）",
+   "src": "qml/RegionSelect.qml",
+   "zh-TW": "拖曳滑鼠選擇錄製區域（Esc 取消）",
+   "en": "Drag the mouse to choose the recording area (Esc to cancel)",
+   "ja": "マウスをドラッグして録画範囲を選択（Esc でキャンセル）",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "按 Esc 退出试用。",
    "src": "qml/ControllerBindingsPage.qml",
    "zh-TW": "按 Esc 結束試用。",
@@ -23467,6 +23883,32 @@
    "ru": "Запоминать для каждого экрана"
   },
   {
+   "zh": "按比例缩放字号与内边距，只影响叠加层",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "按比例縮放字號與內邊距，只影響疊加層",
+   "en": "Scales the font size and padding proportionally; affects only the overlay.",
+   "ja": "文字サイズと内側の余白を比例配分で拡大縮小します。オーバーレイにのみ影響します。",
+   "ko": "글꼴 크기와 안쪽 여백을 비례적으로 조정합니다. 오버레이에만 적용됩니다.",
+   "es": "Escala proporcionalmente el tamaño de fuente y el margen interior; solo afecta a la superposición.",
+   "fr": "Met proportionnellement à l'échelle la taille de police et les marges internes ; n'affecte que la surcouche.",
+   "de": "Skaliert Schriftgröße und Innenabstand proportional; wirkt nur auf das Overlay.",
+   "pt-BR": "Escala proporcionalmente o tamanho da fonte e o espaçamento interno; afeta apenas a sobreposição.",
+   "ru": "Пропорционально масштабирует размер шрифта и внутренние отступы; влияет только на оверлей."
+  },
+  {
+   "zh": "按源帧率和输出上限自动选档；源帧率超过上限时关闭补帧",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "按源幀率和輸出上限自動選檔；源幀率超過上限時關閉補幀",
+   "en": "Choose a multiplier from source FPS and the output limit; disable frame generation when source FPS exceeds the limit",
+   "ja": "ソース FPS と出力上限から倍率を選び、ソース FPS が上限を超える場合はフレーム生成を無効にします",
+   "ko": "소스 FPS와 출력 상한에 따라 배율을 선택합니다. 소스 FPS가 상한을 초과하면 프레임 생성을 끕니다",
+   "es": "Elija un multiplicador de la fuente FPS y el límite de salida; la generación de fotogramas deshabilitado cuando la fuente FPS excede el límite",
+   "fr": "Choisissez un multiplicateur à partir de la source FPS et de la limite de sortie; désactiver la génération d'images lorsque la source FPS dépasse la limite",
+   "de": "Wählen Sie einen Multiplikator aus Source FPS und dem Outputlimit; Deaktivieren Sie die Frame-Generierung, wenn Source FPS den Limit überschreitet",
+   "pt-BR": "Escolha um multiplicador do FPS de origem e o limite de saída; desactiva a geração de quadros quando o FPS de origem exceder o limite",
+   "ru": "Выберите множитель из источника FPS и предела выхода; отключите генерацию кадров, когда источник FPS превышает предел."
+  },
+  {
    "zh": "按片源自动选档",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "按片源自動選檔",
@@ -23517,6 +23959,19 @@
    "de": "Tasten können unter Einstellungen geändert werden → Shortcuts",
    "pt-BR": "Chaves podem ser alteradas em Configurações → Atalhos",
    "ru": "Ключи можно менять в настройках → ярлыки"
+  },
+  {
+   "zh": "按键没有通道：先在采集卡对话框里开启「PS5 手柄控制」，并让主机保持醒着",
+   "src": "src/ui/bridge/RemotePlay.cpp",
+   "zh-TW": "按鍵沒有通道：先在擷取卡對話框裡開啟「PS5 手把控制」，並讓主機保持醒著",
+   "en": "No channel for the button: first turn on “PS5 controller control” in the capture card dialog and keep the console awake.",
+   "ja": "ボタンの送信経路がありません。キャプチャーカードのダイアログで「PS5 コントローラー操作」をオンにし、本体をスリープさせないでください。",
+   "ko": "버튼을 보낼 경로가 없습니다. 캡처 카드 대화 상자에서 ‘PS5 컨트롤러 제어’를 켜고 콘솔이 절전 모드로 들어가지 않게 하세요.",
+   "es": "No hay canal para el botón: activa «PS5 control de controlador» en el diálogo de la tarjeta de captura y mantén la consola despierta.",
+   "fr": "Aucun canal pour le bouton : activez « PS5 contrôle du contrôleur » dans la boîte de dialogue de la carte de capture et gardez la console éveillée.",
+   "de": "Kein Kanal für die Taste: Aktiviere „PS5-Controller-Steuerung“ im Dialog der Capture-Karte und halte die Konsole wach.",
+   "pt-BR": "Não há canal para o botão: ative “PS5 controle do controlador” na caixa de diálogo da placa de captura e mantenha o console acordado.",
+   "ru": "Нет канала для кнопки: включите «PS5 управление контроллером» в диалоге карты захвата и не давайте консоли заснуть."
   },
   {
    "zh": "按音轨自动对齐",
@@ -24220,6 +24675,19 @@
    "de": "Wiedergabeleiste ausgeblendet · Zeiger nach oben bewegen und auf das Auge im Dock klicken, um sie zurückzuholen",
    "pt-BR": "Barra de reprodução oculta · leve o ponteiro ao topo e clique no olho do dock para trazê-la de volta",
    "ru": "Панель воспроизведения скрыта · наведите указатель наверх и нажмите на глаз в доке, чтобы вернуть её"
+  },
+  {
+   "zh": "播放设备的格式不支持系统声音回环",
+   "src": "src/engine/SystemAudioLoopback.cpp",
+   "zh-TW": "播放裝置的格式不支援系統聲音回環",
+   "en": "The playback device's format does not support system-audio loopback",
+   "ja": "再生デバイスの形式がシステム音のループバックに対応していません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
   },
   {
    "zh": "播放速度",
@@ -26664,6 +27132,19 @@
    "de": "Alle verfügbaren Bildraten zeigen",
    "pt-BR": "Mostrar todas as taxas de quadros",
    "ru": "Показать все доступные частоты кадров"
+  },
+  {
+   "zh": "显示内容",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "顯示內容",
+   "en": "Display items",
+   "ja": "表示項目",
+   "ko": "표시 항목",
+   "es": "Elementos mostrados",
+   "fr": "Éléments affichés",
+   "de": "Angezeigte Elemente",
+   "pt-BR": "Itens exibidos",
+   "ru": "Отображаемые элементы"
   },
   {
    "zh": "显示切换恢复失败",
@@ -31099,6 +31580,19 @@
    "ru": "Содержание субтитров отсутствует"
   },
   {
+   "zh": "没有可用的播放设备，无法录制系统声音",
+   "src": "src/engine/SystemAudioLoopback.cpp",
+   "zh-TW": "沒有可用的播放裝置，無法錄製系統聲音",
+   "en": "No playback device is available, so the system sound cannot be recorded",
+   "ja": "再生デバイスがないため、システム音を録音できません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "没有可用的美乐威运行库（",
    "src": "src/source/MagewellCapture.cpp",
    "zh-TW": "沒有可用的美樂威執行庫（",
@@ -31916,6 +32410,19 @@
    "de": "Die Spuren der Quelldatei sind zu weit voneinander entfernt, über den sicheren Puffer von 64 MiB / 16384 Paketen hinaus.",
    "pt-BR": "As faixas do arquivo fonte estão muito distantes, além do buffer seguro de 64 pacotes MiB / 16384",
    "ru": "Следы исходного файла чередуются слишком далеко друг от друга, за пределами безопасного буфера из 64 пакетов MiB / 16384."
+  },
+  {
+   "zh": "源画面重复上一张时（例如 30 帧游戏经 60Hz 输出，约一半是重复帧）不跑补帧模型，直接显示真实帧。它省的是 GPU：GPU 有余量时不降低延迟，反而因为要在采集回调里比对画面而增加约 0.3 ms——只有 GPU 吃满、补帧开始排队降档时才可能腾出预算。重复帧插出来的本来就是同一张画面，观感不受影响 · 默认关闭",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "源畫面重複上一張時（例如 30 幀遊戲經 60Hz 輸出，約一半是重複幀）不跑補幀模型，直接顯示真實幀。它省的是 GPU：GPU 有餘量時不降低延遲，反而因為要在擷取回呼裡比對畫面而增加約 0.3 ms——只有 GPU 吃滿、補幀開始排隊降檔時才可能騰出預算。重複幀插出來的本來就是同一張畫面，觀感不受影響 · 預設關閉",
+   "en": "When the source picture repeats the previous one (for example a 30 fps game over a 60 Hz output, where about half the frames are repeats), the frame generation model is not run and the real frame is shown directly. What it saves is GPU: with GPU headroom it does not lower latency and even adds about 0.3 ms, because pictures have to be compared in the capture callback; only when the GPU is saturated and frame generation starts queueing or dropping a tier can it free up budget. Interpolating a repeated frame yields the same picture anyway, so nothing looks different · off by default",
+   "ja": "ソースの画像が前の画像と同じとき（たとえば 30 fps のゲームを 60 Hz で出力すると、約半分が重複フレームになります）、フレーム生成モデルを実行せず、実フレームをそのまま表示します。節約できるのは GPU です。GPU に余裕があるときは遅延を下げるどころか、キャプチャのコールバックで画像を比較するため約 0.3 ms 増えます。GPU が一杯になって、フレーム生成の順番待ちや一段階下のモデルへの切り替えが始まったときにだけ、予算を空けられる可能性があります。重複フレームを補間しても同じ画像にしかならないので、見た目は変わりません · 既定はオフ",
+   "ko": "소스 화면이 이전 화면과 같을 때(예: 30 fps 게임을 60 Hz로 출력하면 약 절반이 반복 프레임입니다) 프레임 생성 모델을 실행하지 않고 실제 프레임을 바로 표시합니다. 절약되는 것은 GPU입니다. GPU에 여유가 있으면 지연을 줄이지 못하고 오히려 캡처 콜백에서 화면을 비교해야 해서 약 0.3 ms가 늘어나며, GPU가 가득 차서 프레임 생성이 대기열에 밀리거나 한 단계 아래 모델로 떨어지기 시작할 때만 예산을 비울 수 있습니다. 반복 프레임을 보간해도 같은 화면이 나오므로 보기에는 변화가 없습니다 · 기본값 꺼짐",
+   "es": "Cuando la imagen de la fuente repite la anterior (por ejemplo, un juego a 30 fps por una salida de 60 Hz, donde cerca de la mitad de los fotogramas son repetidos), no se ejecuta el modelo de generación de fotogramas y se muestra directamente el fotograma real. Lo que ahorra es GPU: cuando la GPU tiene margen no reduce la latencia, e incluso añade unos 0,3 ms porque hay que comparar las imágenes en la devolución de llamada de captura; solo cuando la GPU está saturada y la generación de fotogramas empieza a ponerse en cola o a bajar de nivel puede liberar presupuesto. Interpolar un fotograma repetido da la misma imagen de todos modos, así que el aspecto no cambia · apagado por defecto",
+   "fr": "Quand l'image de la source répète la précédente (par exemple un jeu à 30 images/s sur une sortie à 60 Hz, où environ la moitié des images sont des répétitions), le modèle de génération d'images n'est pas exécuté et l'image réelle est affichée directement. Ce qu'il économise, c'est le GPU : lorsque le GPU a de la marge, il ne réduit pas la latence et ajoute même environ 0,3 ms, car il faut comparer les images dans le rappel de capture ; ce n'est que lorsque le GPU est saturé et que la génération d'images commence à mettre en file d'attente ou à descendre d'un cran qu'il peut libérer du budget. Interpoler une image répétée donne de toute façon la même image, donc le rendu ne change pas · off par défaut",
+   "de": "Wiederholt das Quellbild das vorherige (z. B. ein Spiel mit 30 fps über eine 60-Hz-Ausgabe, wo etwa die Hälfte der Frames Wiederholungen sind), wird das Frame-Generierungsmodell nicht ausgeführt und der echte Frame wird direkt angezeigt. Was es spart, ist GPU: Hat die GPU Reserven, senkt es die Latenz nicht, sondern erhöht sie um etwa 0,3 ms, weil die Bilder im Capture-Callback verglichen werden müssen; erst wenn die GPU ausgelastet ist und die Frame-Generierung beginnt, sich zu stauen oder eine Stufe herabzufallen, kann es Budget freisetzen. Einen wiederholten Frame zu interpolieren liefert ohnehin dasselbe Bild, daher ändert sich nichts am Aussehen · standardmäßig aus",
+   "pt-BR": "Quando a imagem da fonte repete a anterior (por exemplo, um jogo a 30 fps em uma saída de 60 Hz, onde cerca de metade dos quadros é repetida), o modelo de geração de quadros não é executado e o quadro real é mostrado diretamente. O que ele economiza é GPU: quando a GPU tem folga, não reduz a latência e ainda acrescenta cerca de 0,3 ms, porque as imagens precisam ser comparadas no retorno de chamada de captura; somente quando a GPU está saturada e a geração de quadros começa a enfileirar ou a cair de nível é que pode liberar orçamento. Interpolar um quadro repetido produz a mesma imagem de qualquer forma, então o visual não muda · desligado por padrão",
+   "ru": "Когда кадр источника повторяет предыдущий (например, игра с 30 кадров/с при выводе на 60 Гц, где примерно половина кадров — повторы), модель генерации кадров не запускается и сразу показывается реальный кадр. Экономит она только GPU: когда у GPU есть запас, задержка не снижается, а даже растёт примерно на 0,3 мс из-за сравнения изображений в обратном вызове захвата; высвободить бюджет она может лишь тогда, когда GPU загружен полностью и генерация кадров начинает вставать в очередь или спускаться на ступень ниже. Интерполяция повторённого кадра всё равно даёт ту же картинку, поэтому на вид ничего не меняется · по умолчанию выключено"
   },
   {
    "zh": "源视频包含损坏数据，已停止处理",
@@ -32971,6 +33478,19 @@
    "ru": "Изображение компонуется системой (оконный режим)"
   },
   {
+   "zh": "画面空闲时视频窗口保持完整矩形，由显卡直接扫描上屏，不再经过系统合成：实测上屏等待从约 10ms 降到约 1.5ms。控制条、菜单、对话框出现时会恢复叠加（这几秒走合成），收起后自动回到直出 · 默认关闭，改了要重新打开片源",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "畫面空閒時影片視窗保持完整矩形，由顯示卡直接掃描上屏，不再經過系統合成：實測上屏等待從約 10ms 降到約 1.5ms。控制條、選單、對話框出現時會恢復疊加（這幾秒走合成），收起後自動回到直出 · 預設關閉，改了要重新開啟片源",
+   "en": "While nothing is drawn over the video, the video window stays a full rectangle and the GPU scans it straight to the display, bypassing system composition: measured scanout wait drops from about 10 ms to about 1.5 ms. When the control bar, menus, or dialogs appear, it returns to composition (those few seconds go through composition); once they are dismissed, it goes back to direct scanout automatically. Off by default; reopen the source after changing it.",
+   "ja": "映像の上に何も描画していない間は、映像ウィンドウが完全な矩形のまま、GPU がシステム合成を介さず直接スキャンアウトします。実測ではスキャンアウト待ちが約 10 ms から約 1.5 ms に短縮。コントロールバーやメニュー、ダイアログが表示されている間は合成に戻り（その数秒間は合成経由）、閉じると自動で直接スキャンアウトに戻ります。既定はオフ。変更後はソースを開き直してください。",
+   "ko": "영상 위에 아무것도 그리지 않을 때 영상 창이 완전한 사각형을 유지하고, GPU가 시스템 합성 없이 화면으로 직접 스캔아웃합니다. 실측 스캔아웃 대기가 약 10ms에서 약 1.5ms로 줄었습니다. 컨트롤 바, 메뉴, 대화 상자가 나타나면 다시 합성으로 전환되고(그 몇 초 동안은 합성 경로), 닫으면 자동으로 직접 스캔아웃으로 돌아갑니다. 기본값은 꺼짐이며, 변경 후에는 소스를 다시 열어야 합니다.",
+   "es": "Mientras no se dibuja nada sobre el vídeo, la ventana de vídeo se mantiene como un rectángulo completo y la GPU la escanea directamente a la pantalla, sin pasar por la composición del sistema: la espera de scanout medida baja de unos 10 ms a unos 1,5 ms. Cuando aparecen la barra de control, los menús o los diálogos, se vuelve a la composición (esos segundos pasan por composición); al cerrarlos, vuelve automáticamente al scanout directo. Desactivado de forma predeterminada; tras cambiarlo, vuelve a abrir la fuente.",
+   "fr": "Tant que rien n'est dessiné sur la vidéo, la fenêtre vidéo reste un rectangle complet et le GPU l'affiche directement à l'écran par scanout, sans passer par la composition du système : l'attente de scanout mesurée passe d'environ 10 ms à environ 1,5 ms. Quand la barre de contrôle, les menus ou les boîtes de dialogue apparaissent, la composition reprend (ces quelques secondes passent par la composition) ; une fois refermés, le scanout direct revient automatiquement. Désactivé par défaut ; rouvrez la source après l'avoir modifié.",
+   "de": "Solange nichts über das Video gezeichnet wird, bleibt das Videofenster ein vollständiges Rechteck und die GPU gibt es direkt per Scanout an den Bildschirm aus, ohne Systemkomposition: Die gemessene Scanout-Wartezeit sinkt von etwa 10 ms auf etwa 1,5 ms. Sobald Steuerleiste, Menüs oder Dialoge erscheinen, wird wieder komponiert (diese Sekunden laufen über die Komposition); nach dem Ausblenden kehrt es automatisch zum direkten Scanout zurück. Standardmäßig aus; nach einer Änderung die Quelle erneut öffnen.",
+   "pt-BR": "Enquanto nada é desenhado sobre o vídeo, a janela de vídeo permanece um retângulo completo e a GPU a envia diretamente para a tela por scanout, sem passar pela composição do sistema: a espera de scanout medida cai de cerca de 10 ms para cerca de 1,5 ms. Quando a barra de controle, os menus ou as caixas de diálogo aparecem, a composição volta (esses segundos passam pela composição); ao fechá-los, o scanout direto retorna automaticamente. Desativado por padrão; após alterar, reabra a fonte.",
+   "ru": "Пока поверх видео ничего не рисуется, окно видео остаётся полным прямоугольником, и GPU выводит его на экран напрямую, минуя системную композицию: измеренное ожидание вывода снижается с ~10 мс до ~1,5 мс. Когда появляются панель управления, меню или диалоги, снова используется композиция (эти секунды идут через неё); после их закрытия автоматически возвращается прямой вывод. По умолчанию выключено; после изменения заново откройте источник."
+  },
+  {
    "zh": "画面调控",
    "src": "qml/NrLayerEditor.qml",
    "zh-TW": "畫面調控",
@@ -33008,6 +33528,110 @@
    "de": "Das Interface greift immer auf die GPU; das RTSS OSD ist nicht in Veyra; NVIDIA's In-Game-Overlay oder GamePP läuft, Veyra Kann einfrieren",
    "pt-BR": "A interface sempre se baseia na GPU; o RTSS OSD não é mostrado no Veyra; com a sobreposição do NVIDIA no jogo ou o GamePP em execução, o Veyra pode congelar",
    "ru": "Интерфейс всегда опирается на GPU; РТСС OSD не показан в Veyra; с NVIDIAвнутриигровая оверлей или работа GamePP, Veyra может замерзнуть"
+  },
+  {
+   "zh": "界面录制启动超时",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製啟動逾時",
+   "en": "Interface recording did not start in time",
+   "ja": "インターフェース録画の開始がタイムアウトしました",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制失败 0x{:08X}：{}",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製失敗 0x{:08X}：{}",
+   "en": "Interface recording failed 0x{:08X}: {}",
+   "ja": "インターフェース録画に失敗しました 0x{:08X}：{}",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制失败：资源分配错误",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製失敗：資源配置錯誤",
+   "en": "Interface recording failed: could not allocate its resources",
+   "ja": "インターフェース録画に失敗しました：リソースを確保できません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制已停止",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製已停止",
+   "en": "Interface recording stopped",
+   "ja": "インターフェース録画は停止しました",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制已在进行中",
+   "src": "src/engine/EngineController.cpp",
+   "zh-TW": "介面錄製已在進行中",
+   "en": "Interface recording is already running",
+   "ja": "インターフェース録画はすでに実行中です",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制无法建立共享纹理",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製無法建立共享紋理",
+   "en": "Interface recording could not create its shared texture",
+   "ja": "インターフェース録画の共有テクスチャを作成できません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制无法建立同步事件",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製無法建立同步事件",
+   "en": "Interface recording could not create its sync event",
+   "ja": "インターフェース録画の同期イベントを作成できません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
+   "zh": "界面录制无法建立抓屏",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "介面錄製無法建立抓屏",
+   "en": "Interface recording could not open the screen capture",
+   "ja": "インターフェース録画の画面キャプチャを開けません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
   },
   {
    "zh": "界面状态写入失败",
@@ -33790,6 +34414,19 @@
    "ru": "Подтвердить"
   },
   {
+   "zh": "确认 ⨯",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "確認 ⨯",
+   "en": "Confirm ⨯",
+   "ja": "確認 ⨯",
+   "ko": "확인 ⨯",
+   "es": "Confirmar ⨯",
+   "fr": "Confirmer ⨯",
+   "de": "Bestätigen ⨯",
+   "pt-BR": "Confirmar ⨯",
+   "ru": "Подтвердить ⨯"
+  },
+  {
    "zh": "确认删除",
    "src": "qml/ControllerConnectionPage.qml",
    "zh-TW": "確認刪除",
@@ -34115,6 +34752,19 @@
    "ru": "Окно находится на другом виртуальном рабочем столе и пока не имеет новой картинки: некоторые программы (такие как Chrome и Edge) перестают рисовать, пока их рабочий стол не показан."
   },
   {
+   "zh": "窗口太小，无法录制界面",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "視窗太小，無法錄製介面",
+   "en": "The window is too small to record the interface",
+   "ja": "ウィンドウが小さすぎるためインターフェースを録画できません",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "窗口小于裁剪范围，等待尺寸恢复",
    "src": "src/source/ScreenCaptureSource.cpp",
    "zh-TW": "視窗小於裁剪範圍，等待尺寸恢復",
@@ -34139,6 +34789,19 @@
    "de": "Das Fenster war geschlossen oder gehört Veyra",
    "pt-BR": "A janela foi fechada ou pertence a Veyra",
    "ru": "Окно было закрыто или принадлежит Veyra"
+  },
+  {
+   "zh": "窗口已关闭，界面录制已停止",
+   "src": "src/engine/WindowCaptureFeeder.cpp",
+   "zh-TW": "視窗已關閉，介面錄製已停止",
+   "en": "The window was closed; interface recording stopped",
+   "ja": "ウィンドウが閉じられたため、インターフェース録画を停止しました",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
   },
   {
    "zh": "窗口已最小化，等待恢复",
@@ -34700,6 +35363,19 @@
    "ru": "GPU Корректировка приоритета недоступна"
   },
   {
+   "zh": "系统声音回环无法打开（0x{:08X}）",
+   "src": "src/engine/SystemAudioLoopback.cpp",
+   "zh-TW": "系統聲音回環無法開啟（0x{:08X}）",
+   "en": "System-audio loopback could not be opened (0x{:08X})",
+   "ja": "システム音のループバックを開けません（0x{:08X}）",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
+  },
+  {
    "zh": "系统报告：峰值 %1、全屏 %2、黑位 %3 nit",
    "src": "qml/ProDisplayPanel.qml",
    "zh-TW": "系統報告：峰值 %1、全螢幕 %2、黑位 %3 nit",
@@ -34984,6 +35660,19 @@
    "de": "Über %1 (Video) %2 Mbps × %3, Audio extra",
    "pt-BR": "Sobre %1 (vídeo %2 Mbps × %3, áudio extra)",
    "ru": "%1 (видео) %2 Mbps × %3, аудио дополнительно"
+  },
+  {
+   "zh": "纯画面",
+   "src": "qml/ProPage.qml",
+   "zh-TW": "純畫面",
+   "en": "Clean picture",
+   "ja": "クリーン映像",
+   "ko": "",
+   "es": "",
+   "fr": "",
+   "de": "",
+   "pt-BR": "",
+   "ru": ""
   },
   {
    "zh": "纵向",
@@ -36078,6 +36767,19 @@
    "ru": "Автоматическая оценка: применяется к карте захвата в реальном времени / PS5"
   },
   {
+   "zh": "自动倍率只支持 DLSS 帧生成和 NVIDIA VFG",
+   "src": "src/ui/bridge/FrameGeneration.cpp",
+   "zh-TW": "自動倍率只支持 DLSS 幀生成和 NVIDIA VFG",
+   "en": "Automatic multiplier supports DLSS Frame Generation and NVIDIA VFG only",
+   "ja": "自動倍率は DLSS フレーム生成と NVIDIA VFG のみ対応します",
+   "ko": "자동 배율은 DLSS 프레임 생성과 NVIDIA VFG만 지원합니다",
+   "es": "Multiplicador automático soporta la generación de fotogramas DLSS y NVIDIA VFG sólo",
+   "fr": "Le multiplicateur automatique prend en charge la génération d’images DLSS et NVIDIA VFG uniquement",
+   "de": "Automatischer Multiplikator unterstützt nur DLSS Frame Generation und NVIDIA VFG",
+   "pt-BR": "Multiplicador automático suporta geração de quadros DLSS e NVIDIA VFG apenas",
+   "ru": "Автоматический множитель поддерживает только DLSS Frame Generation и NVIDIA VFG"
+  },
+  {
    "zh": "自动去除",
    "src": "qml/DedupModeRow.qml",
    "zh-TW": "自動去除",
@@ -36297,6 +36999,19 @@
    "de": "Automatische Regelmenge",
    "pt-BR": "Quantidade de controle automático",
    "ru": "Величина автоматической регулировки"
+  },
+  {
+   "zh": "自动选择倍率",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "自動選擇倍率",
+   "en": "Automatic multiplier",
+   "ja": "倍率を自動選択",
+   "ko": "자동 배율 선택",
+   "es": "Multiplicador automático",
+   "fr": "Multiplicateur automatique",
+   "de": "Automatischer Multiplikator",
+   "pt-BR": "Multiplicador automático",
+   "ru": "Автоматический множитель"
   },
   {
    "zh": "自动选择像素格式",
@@ -37976,6 +38691,19 @@
    "ru": "Как выбрать модель и качество интерполяции"
   },
   {
+   "zh": "补帧画面按「一半的生成帧刚好来得及」来排期，而不是等 95% 都来得及；倍率和输出帧率不变，偶尔来不及的那一帧跳过、由下一张真实帧接上，整体画面更贴近采集 · 默认关闭",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "補幀畫面按「一半的生成幀剛好來得及」來排程，而不是等 95% 都來得及；倍率和輸出幀率不變，偶爾來不及的那一幀跳過、由下一張真實幀接上，整體畫面更貼近擷取 · 預設關閉",
+   "en": "Schedules generated frames so that half of them just make it in time, instead of waiting for 95% to make it; the multiplier and the output frame rate are unchanged, and the occasional frame that is late is skipped and the next real frame takes over, so the whole picture sits closer to the capture · off by default",
+   "ja": "生成フレームの半分がちょうど間に合う時点で表示するようスケジュールし、95% が間に合うまで待ちません。倍率と出力フレームレートは変わらず、たまに間に合わなかったフレームはスキップして次の実フレームが引き継ぐため、画面全体がキャプチャに近づきます · 既定はオフ",
+   "ko": "생성 프레임의 절반이 간신히 제시간에 준비되는 시점에 맞춰 스케줄하고, 95%가 준비될 때까지 기다리지 않습니다. 배율과 출력 프레임 속도는 그대로이며, 가끔 늦는 프레임은 건너뛰고 다음 실제 프레임이 이어받아 화면 전체가 캡처에 더 가까워집니다 · 기본값 꺼짐",
+   "es": "Programa los fotogramas generados para que la mitad llegue justo a tiempo, en lugar de esperar a que llegue el 95%; el multiplicador y la tasa de fotogramas de salida no cambian, y el fotograma que ocasionalmente llega tarde se salta y lo sustituye el siguiente fotograma real, de modo que toda la imagen se mantiene más cerca de la captura · apagado por defecto",
+   "fr": "Planifie les images générées pour que la moitié d'entre elles arrivent juste à temps au lieu d'attendre que 95% y arrivent ; le multiplicateur et la fréquence d'images de sortie restent inchangés, et l'image qui arrive en retard de temps en temps est ignorée et remplacée par l'image réelle suivante, si bien que toute l'image reste plus proche de la capture · off par défaut",
+   "de": "Plant generierte Frames so, dass die Hälfte von ihnen gerade noch rechtzeitig fertig wird, statt darauf zu warten, dass 95% es sind; Multiplikator und Ausgabe-Bildrate bleiben unverändert, und der gelegentlich zu späte Frame wird übersprungen und vom nächsten echten Frame abgelöst, sodass das ganze Bild näher an der Aufnahme liegt · standardmäßig aus",
+   "pt-BR": "Agenda os quadros gerados para que metade deles fique pronta bem a tempo, em vez de esperar que 95% fiquem prontos; o multiplicador e a taxa de quadros de saída não mudam, e o quadro que ocasionalmente atrasa é ignorado e substituído pelo próximo quadro real, de modo que a imagem inteira fica mais próxima da captura · desligado por padrão",
+   "ru": "Планирует сгенерированные кадры так, чтобы половина из них успевала вовремя, вместо ожидания, пока успеют 95%; множитель и выходная частота кадров не меняются, а случайный кадр, который не успел, пропускается, и его заменяет следующий реальный кадр, поэтому вся картина находится ближе к захвату · по умолчанию выключено"
+  },
+  {
    "zh": "补帧节点固定在输出前，禁用时也不能移到链路中间",
    "src": "src/engine/EffectChain.cpp",
    "zh-TW": "補幀節點固定在輸出前，停用時也不能移到鏈路中間",
@@ -38286,6 +39014,32 @@
    "de": "Videodateien (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;Alle Dateien (*)",
    "pt-BR": "Arquivos de vídeo (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts);;Todos os arquivos (*)",
    "ru": "Видеофайлы (*.mp4 *.mkv *.mov *.avi *.webm *.ts *.m2ts); Все файлы (*)"
+  },
+  {
+   "zh": "视频直出",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "影片直出",
+   "en": "Direct scanout",
+   "ja": "直接スキャンアウト",
+   "ko": "직접 스캔아웃",
+   "es": "Scanout directo",
+   "fr": "Scanout direct",
+   "de": "Direktes Scanout",
+   "pt-BR": "Scanout direto",
+   "ru": "Прямой вывод"
+  },
+  {
+   "zh": "视频直出时不能在画面上绘制：请先关闭「视频直出」",
+   "src": "src/ui/bridge/View.cpp",
+   "zh-TW": "影片直出時不能在畫面上繪製：請先關閉「影片直出」",
+   "en": "Cannot draw on the picture during direct scanout; turn off “Direct scanout” first.",
+   "ja": "直接スキャンアウト中は画面に描画できません。先に「直接スキャンアウト」をオフにしてください。",
+   "ko": "직접 스캔아웃 중에는 화면에 그릴 수 없습니다. 먼저 ‘직접 스캔아웃’을 끄세요.",
+   "es": "No se puede dibujar sobre la imagen con scanout directo; desactiva «Scanout directo» primero.",
+   "fr": "Impossible de dessiner sur l'image en scanout direct ; désactivez d'abord « Scanout direct ».",
+   "de": "Bei direktem Scanout kann nicht auf das Bild gezeichnet werden; zuerst „Direktes Scanout“ ausschalten.",
+   "pt-BR": "Não é possível desenhar sobre a imagem com scanout direto; desative “Scanout direto” primeiro.",
+   "ru": "При прямом выводе нельзя рисовать поверх изображения; сначала выключите «Прямой вывод»."
   },
   {
    "zh": "视频编码",
@@ -42058,6 +42812,19 @@
    "ru": "Ограничение вывода · как у экрана"
   },
   {
+   "zh": "边玩边看帧率与各段延迟；串流到 1080p 屏幕觉得小，把下面的「大小」调到 150% 或 200%",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "邊玩邊看幀率與各段延遲；串流到 1080p 螢幕覺得小，把下面的「大小」調到 150% 或 200%",
+   "en": "Watch the frame rate and each latency stage while you play; if it looks small on a 1080p screen when streaming, set Size below to 150% or 200%.",
+   "ja": "プレイしながらフレームレートと各段の遅延を確認できます。1080p の画面にストリーミングすると小さく感じる場合は、下の「サイズ」を 150% または 200% にしてください。",
+   "ko": "플레이하면서 프레임률과 각 구간 지연을 확인할 수 있습니다. 1080p 화면으로 스트리밍할 때 작게 보이면 아래 ‘크기’를 150% 또는 200%로 설정하세요.",
+   "es": "Consulta la tasa de fotogramas y la latencia de cada etapa mientras juegas; si se ve pequeño al transmitir a una pantalla 1080p, pon Tamaño en 150% o 200%.",
+   "fr": "Suivez la fréquence d'images et la latence de chaque étape pendant que vous jouez ; si l'affichage paraît petit en streaming sur un écran 1080p, réglez Taille sur 150 % ou 200 %.",
+   "de": "Bildrate und die einzelnen Latenzstufen beim Spielen im Blick behalten; wenn es beim Streaming auf einem 1080p-Bildschirm klein wirkt, Größe unten auf 150 % oder 200 % stellen.",
+   "pt-BR": "Acompanhe a taxa de quadros e a latência de cada etapa enquanto joga; se parecer pequeno ao transmitir para uma tela 1080p, defina Tamanho abaixo como 150% ou 200%.",
+   "ru": "Следите за частотой кадров и задержкой на каждом этапе во время игры; если на экране 1080p при стриминге всё выглядит мелко, установите «Размер» ниже на 150 % или 200 %."
+  },
+  {
    "zh": "边界柔和",
    "src": "qml/BeautyEditor.qml",
    "zh-TW": "邊界柔和",
@@ -44099,6 +44866,19 @@
    "ru": "Enter частота кадров захвата от 1 до 1000 (числа разрешены) или 0 для устройства по умолчанию"
   },
   {
+   "zh": "采集延迟",
+   "src": "qml/HudSettingsDialog.qml",
+   "zh-TW": "擷取延遲",
+   "en": "Capture latency",
+   "ja": "キャプチャ遅延",
+   "ko": "캡처 지연",
+   "es": "Latencia de captura",
+   "fr": "Latence de capture",
+   "de": "Aufnahme-Latenz",
+   "pt-BR": "Latência de captura",
+   "ru": "Задержка захвата"
+  },
+  {
    "zh": "采集恢复时GPU排空失败",
    "src": "src/engine/EngineController.cpp",
    "zh-TW": "擷取恢復時GPU排空失敗",
@@ -44500,6 +45280,19 @@
    "de": "Profil umbenennen",
    "pt-BR": "Renomear perfil",
    "ru": "Переименовать профиль"
+  },
+  {
+   "zh": "重复帧不插帧",
+   "src": "qml/NodePage.qml",
+   "zh-TW": "重複幀不插幀",
+   "en": "No interpolation on repeated frames",
+   "ja": "重複フレームは補間しない",
+   "ko": "반복 프레임은 보간하지 않음",
+   "es": "Sin interpolación en fotogramas repetidos",
+   "fr": "Pas d'interpolation des images répétées",
+   "de": "Wiederholte Frames nicht interpolieren",
+   "pt-BR": "Não interpolar quadros repetidos",
+   "ru": "Не интерполировать повторяющиеся кадры"
   },
   {
    "zh": "重建（改设置、切换或跳转）",

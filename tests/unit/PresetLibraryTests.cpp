@@ -1548,8 +1548,9 @@ __declspec(noinline) void testHalfRateVariants() {
     std::wstring name;
     check(imported.load()&&imported.importFile(exported,name)&&imported.entries().size()==1&&imported.entries()[0]==original,
           "half-rate variants: .vpreset imports its original cadence");
-    // Versions 22 and later stored an auto-multiplier flag immediately after strict admission.
-    // Import a legacy preset with the flag enabled and preserve the user's explicit multiplier.
+    // Versions 22 and later carry an auto-multiplier flag immediately after strict admission.
+    // Import a legacy preset with the flag enabled: the bit is restored (the field is live
+    // again) and the user's explicit settings are still preserved.
     auto legacyBytes=readBytes(exported);
     std::istringstream legacyFields(legacyBytes);
     std::string header;
@@ -1561,14 +1562,16 @@ __declspec(noinline) void testHalfRateVariants() {
     legacyFields>>std::ws;
     const auto flagAt=static_cast<size_t>(legacyFields.tellg());
     const bool foundFlag=flagAt<legacyBytes.size()&&legacyBytes[flagAt]=='0';
-    check(foundFlag,"legacy auto FG: locate retired field in exported v25 preset");
+    check(foundFlag,"legacy auto FG: locate automatic multiplier field in exported v25 preset");
     if(foundFlag){
         legacyBytes[flagAt]='1';
         const auto legacyFile=scratch(L"legacy-auto-on.vpreset");
         {std::ofstream file(legacyFile,std::ios::binary);file<<legacyBytes;}
         PresetLibrary legacy(scratch(L"legacy-auto-import.v1"));legacy.setIncludeBuiltins(false);
         std::wstring importedName;
-        check(legacy.load()&&legacy.importFile(legacyFile,importedName)&&legacy.entries().size()==1&&legacy.entries()[0]==original,
+        // The enabled bit is restored on the entry's chain; everything else stays as exported.
+        auto restored=original;restored.chain.fgAutoMultiplier=true;
+        check(legacy.load()&&legacy.importFile(legacyFile,importedName)&&legacy.entries().size()==1&&legacy.entries()[0]==restored,
               "legacy auto FG: import enabled bit and preserve explicit settings");
     }
     check(reopened.erase(1),"half-rate variants: delete original-only preset");
@@ -1604,8 +1607,10 @@ __declspec(noinline) void testAutomaticMultiplierCompatibility() {
     check(editor->layout.initialize(editor->nodes).accepted,"auto FG: initialize editor layout");
     editor->globals=static_cast<const ChainGlobalSettings&>(session->configurations[1]);
     editor->nodes.fgMultiplier=4;
+    editor->nodes.fgAutoMultiplier=true;
     session->configurations[1].editor=editor;
     session->configurations[0].chain.fgMultiplier=3;
+    session->configurations[0].chain.fgAutoMultiplier=true;
     const auto path=scratch(L"auto-fg-session.v1");
     ChainSessionStore writer(path);
     check(writer.save(*session),"manual FG: session with independent editor serializes");
@@ -1690,7 +1695,7 @@ __declspec(noinline) void testDisabledFrameGenerationMatch() {
         newNode.type=EffectType::FrameGeneration;
         newNode.enabled=false;
     }
-    saved.fgMultiplier=4;
+    saved.fgMultiplier=4;saved.fgAutoMultiplier=true;
     running.fgMultiplier=2;running.fgStrictAdmission=true;
     check(PresetLibrary::matchesChain(saved,running),"FG off still matches after switching presets");
     auto* node=saved.firstOf(EffectType::FrameGeneration);

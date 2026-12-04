@@ -10,6 +10,9 @@ extern "C" {
 }
 namespace veyra::source {
 namespace {
+// Controller queue overflows for the PS5 手柄控制 auto-recovery: monotonically
+// increasing, sampled once per second by the bridge's tickPs5Control().
+std::atomic<std::uint64_t> controllerQueueOverflows{0};
 std::wstring sessionFailureDetail(const remoteplay::NativeSnapshot& native, int errorCode) {
     using Advice=remoteplay::NativeSnapshot::SessionAdvice;
     std::wstring message=std::format(L"（终止码 {} / 错误 {}）",native.lastQuitReason,errorCode);
@@ -34,6 +37,11 @@ std::wstring sessionFailureDetail(const remoteplay::NativeSnapshot& native, int 
     }
     return message;
 }
+}
+// Read by the QML bridge (declared there): the counter is process-wide because
+// the overflow is a property of this controller queue, not of one pairing.
+std::uint64_t controllerQueueOverflowCount() {
+    return controllerQueueOverflows.load(std::memory_order_relaxed);
 }
 
 RemotePlaySessionSource::RemotePlaySessionSource(bool wakeOnFrame) {
@@ -100,10 +108,11 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                     if(!r.ok)log::warn("remoteplay",std::format("{} code={}",r.operation,r.code));
                     do{nextController+=std::chrono::milliseconds(4);}while(nextController<=now);
                 }
-                const auto native=source.nativeSnapshot();
+                auto native=source.nativeSnapshot();
+                native.controllerQueueOverflows=controllerQueueOverflowCount();
                 const auto snapshot=source.sessionSnapshot();
                 if(now>=nextLog){nextLog=now+std::chrono::seconds(1);
-                    log::info("remoteplay-transport",std::format("attempt={} connected={} videoCallbacks={} audioCallbacks={} packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} transportErrors={} quitReason={} apiError={} (controller-only; media dropped on receipt)",recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,native.lastQuitReason,native.lastApiError));}
+                    log::info("remoteplay-transport",std::format("attempt={} connected={} videoCallbacks={} audioCallbacks={} packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} transportErrors={} controllerQueueOverflows={} quitReason={} apiError={} (controller-only; media dropped on receipt)",recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,native.controllerQueueOverflows,native.lastQuitReason,native.lastApiError));}
                 if(native.connected&&!connectedLogged){connectedLogged=true;log::info("remoteplay-control","console connected; controller channel open");}
                 {std::lock_guard lock(mutex_);snapshot_=snapshot;feedback_.merge(source.takeFeedback());
                     rates_.received=receivedBase+native.videoCallbacks;
@@ -193,16 +202,16 @@ void RemotePlaySessionSource::run(std::stop_token stop, RemotePlayConnectDesc de
                 const auto result=source.read(packet,&frame);
                 auto feedback=source.takeFeedback();
                 const auto snapshot=source.sessionSnapshot();
-                if(now>=nextNativeLog||result==SourceReadStatus::Error){native=source.nativeSnapshot();nextNativeLog=now+std::chrono::seconds(1);
+                if(now>=nextNativeLog||result==SourceReadStatus::Error){native=source.nativeSnapshot();native.controllerQueueOverflows=controllerQueueOverflowCount();nextNativeLog=now+std::chrono::seconds(1);
                     log::info("remoteplay-transport",std::format(
                         "attempt={} connected={} videoCallbacks={} audioCallbacks={} callbackRejected={} "
                         "packetWindowReceived={} packetWindowLost={} upstreamWarnings={} upstreamErrors={} "
                         "transportErrors={} assemblyErrors={} quitReason={} apiError={} "
-                        "queueRecoveries={} queueHighWater={} queueDropped={} waitingIdr={} (upstream resetting packet window; not cumulative UDP)",
+                        "controllerQueueOverflows={} queueRecoveries={} queueHighWater={} queueDropped={} waitingIdr={} (upstream resetting packet window; not cumulative UDP)",
                         recovery.reconnects(),native.connected,native.videoCallbacks,native.audioCallbacks,native.callbackRejected,
                         native.packetReceived,native.packetLost,native.warnings,native.errors,native.transportErrors,
                         native.assemblyErrors,native.lastQuitReason,native.lastApiError,
-                        snapshot.video.recoveries,snapshot.video.highWaterDepth,snapshot.video.dropped,snapshot.video.waitingForIdr));}
+                        native.controllerQueueOverflows,snapshot.video.recoveries,snapshot.video.highWaterDepth,snapshot.video.dropped,snapshot.video.waitingForIdr));}
                 {std::lock_guard lock(mutex_);snapshot_=snapshot;feedback_.merge(std::move(feedback));
                     if(native.packetReceived || native.packetLost)
                         snapshot_.packetWindow=remoteplay::SessionInbox::PacketWindow{native.packetReceived,native.packetLost};
@@ -355,6 +364,7 @@ void RemotePlaySessionSource::controller(remoteplay::ControllerState state){
         }
     }
     if(pendingControllers_.size()>=16){
+        ++controllerQueueOverflows;
         pendingControllers_.clear();pendingControllers_.push_back({controllerStamp_,{}});
         log::warn("remoteplay-input","Controller queue overflow; releasing before latest state");
     }
