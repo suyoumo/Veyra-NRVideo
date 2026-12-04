@@ -64,6 +64,9 @@ void toStereo(const BYTE* data,UINT frames,const sink::WavePcmFormat& format,std
     auto sample=[&](const BYTE* p)->float{
         if(format.floating){float v;std::memcpy(&v,p,4);return std::isfinite(v)?v:0.0f;}
         if(bytes==2){int16_t v;std::memcpy(&v,p,2);return float(v)/32768.0f;}
+        // 8-bit PCM is unsigned; without this branch the 4-byte read below
+        // would run past the end of the last frame.
+        if(bytes==1)return (float(p[0])-128.0f)/128.0f;
         if(bytes==3){const int32_t v=int32_t(uint32_t(p[0])<<8|uint32_t(p[1])<<16|uint32_t(p[2])<<24)>>8;return float(v)/8388608.0f;}
         int32_t v;std::memcpy(&v,p,4);return float(double(v)/2147483648.0);
     };
@@ -174,11 +177,15 @@ struct Hub {
         ComScope apartment;
         unsigned attempt=0;
         for(;;){
+            // The thread outlives every recording: `started` is never reset, so
+            // returning here would leave all later recordings without system
+            // audio (the first detach emptied `sinks`, the next attach found the
+            // thread gone). Wait for a listener; a generation change alone is
+            // not a reason to open a stream for nobody.
             uint64_t gen=0;
             {
                 std::unique_lock lock(m);
-                cv.wait(lock,[&]{return !sinks.empty()||current.load()!=gen;});
-                if(sinks.empty()){status.open=false;return;}
+                cv.wait(lock,[&]{return !sinks.empty();});
                 gen=current.load();
             }
             bool retry=false;

@@ -94,6 +94,8 @@ struct PlayerSnapshot {
     EnhancementSettings desired,applied;bool applying=false;
     bool captureEnhancementLoading=false;
     bool nrActive=false,srActive=false,fgActive=false;
+    uint8_t nrModelLabModels=0;
+    uint32_t activeNvidiaFlowGrid=0;
     bool nrAutoActive=false;
     uint32_t nrAutoPercent=0,nrAutoWidth=0,nrAutoHeight=0;
     // Smart SR: the preview graph detects the render extent; settled once a verdict
@@ -167,8 +169,9 @@ struct PlayerSnapshot {
     double sourceDisplayAspect=0.0;
     int sourceRotationDegrees=0;
     // Poster frame for the minimal-mode bar, as a small RGBA8 image. Empty when
-    // unavailable; the UI must not fabricate one.
-    std::vector<uint8_t> posterRgba;
+    // unavailable; the UI must not fabricate one. Shared pointer avoids deep-copying
+    // 225 KB under EngineController::mutex_ on every 16 ms UI snapshot poll.
+    std::shared_ptr<const std::vector<uint8_t>> posterRgba;
     uint32_t posterWidth=0,posterHeight=0;
     diagnostics::FrameMetrics metrics;
     std::optional<double> submissionFps;
@@ -196,6 +199,14 @@ struct PlayerSnapshot {
     double playbackRate=1; // requested file-preview transport rate; separate from measurement
     bool fgBudgetLimited=false,xessGenerationSuppressed=false;
     unsigned previewFgMultiplier=0;
+    // The scheduler has downgraded for >= 1 s. Effective here describes its
+    // chosen tier (1 = skipped); see metrics.flow.fgPresented for what was
+    // submitted. fullMs is the last measured full group, budgetMs its source
+    // interval; -1 when unknown.
+    bool fgStepDownActive=false,fgStepDownFasterModel=false,fgStepDownMixed=false,fgStepDownAutoRegulate=false;
+    unsigned fgStepDownRequested=0,fgStepDownEffective=0;
+    int fgStepDownEffectiveVfgQuality=-1;
+    double fgStepDownFullMs=-1,fgStepDownBudgetMs=-1;
     // Frame pacing repair (FramePacingRepair.h): kept frames seen and re-timed.
     uint64_t pacingFrames=0,pacingRepaired=0;
     // Live HUD Lock (EnhanceGraph::hudLockState): 0 off, 1 running, 2 unavailable, 3 not with this frame generation.
@@ -254,7 +265,8 @@ public:
     EngineController();
     ~EngineController();
     bool idle()const;
-    bool prewarmEnhancement(EnhancementSettings,unsigned width=1920,unsigned height=1080);
+    bool prewarmEnhancement(EnhancementSettings,unsigned width=1920,unsigned height=1080,bool coreOnly=false);
+    void setNgxCorePrewarmEnabled(bool enabled);
     void setEnhancementPrewarmEnabled(bool);
     bool requestSettings(EnhancementSettings,std::optional<ChainRuntimeOrder> = std::nullopt,uint64_t* acceptedRevision=nullptr);
     void requestPresentation(PresentationSettings);
@@ -321,6 +333,8 @@ public:
     void pause(bool p);
     bool setPlaybackRate(double rate);
     void setFullscreenMemoryProtection(bool enabled);
+    // G2b (deep-perf 2026-11-30): 处理尺寸跟随显示器. Read when a graph is described.
+    void setDisplayProcessing(bool enabled){displayProcessing_=enabled;}
     void setFullscreenFrameStats(int corner){fullscreenFrameStatsCorner_=corner;}
     // VideoOverlay.h. Any thread; the owner thread hands it to the presenter
     // before the frame that shows it is processed.
@@ -334,7 +348,10 @@ public:
     void setCaptureAudioMonitoring(bool enabled);
     bool selectAudioTrack(uint64_t sessionId,int streamIndex);
     void seek(double seconds){if(!std::isfinite(seconds)||seconds<0)return;std::lock_guard lock(mutex_);snapshot_.seekTarget=seconds;++snapshot_.seekRequested;seekSeconds_.store(seconds);}
-    void saveFrame(const std::wstring& path);
+    // Busiest GPU engine utilisation in percent (< 0 unknown), from the UI's own sampler
+    // thread (never the UI thread). Read by the engine's GPU overload guard.
+    void reportGpuUtilization(double percent){gpuUtilization_.store(percent,std::memory_order_relaxed);}
+    void saveFrame(const std::wstring& path, uint64_t requiredRevision = 0);
     void startExport(const std::wstring& input,const std::wstring& output,PlayerOptions,bool hevc);
     PlayerSnapshot snapshot()const;
     // Live recording of the processed picture and the played sound
@@ -397,6 +414,7 @@ private:
     std::shared_ptr<source::XboxSessionSource> activeXbox_;
     PreviewView previewView_;
     std::wstring savePath_;
+    uint64_t saveRevision_=0;
     // Live recorder: every session's presenter records into it; it owns its
     // encoder and writer threads. Created before the engine thread starts.
     std::unique_ptr<LiveRecorder> recorder_=std::make_unique<LiveRecorder>();
@@ -425,6 +443,7 @@ private:
     std::thread worker_;
     std::unique_ptr<PreviewGpuSession> prewarmed_; // engine dispatcher only
     std::atomic<bool> prewarmEnabled_{false}; // off until the saved preference enables it (default off since 2026-10-05)
+    std::atomic<bool> corePrewarmEnabled_{false}; // R5
     std::condition_variable wake_;std::function<void()> pending_;bool shutdown_=false,busy_=false;
     // Owner-thread stall detection (field logs(15)); created before worker_ starts.
     std::unique_ptr<EngineWatchdog> watchdog_;
@@ -446,7 +465,9 @@ private:
     std::atomic<float> volume_{1};uint64_t sessionId_=0;
     std::atomic<double> seekSeconds_{-1};
     std::atomic<double> requestedPlaybackRate_{1};
+    std::atomic<double> gpuUtilization_{-1.0};
     std::atomic<bool> fullscreenMemoryProtection_{false};
+    std::atomic<bool> displayProcessing_{false};
     std::atomic<int> fullscreenFrameStatsCorner_{-1};
     std::mutex overlayMutex_;VideoOverlay overlayPending_;std::atomic<uint64_t> overlayVersion_{0};uint64_t overlayForwarded_=0; // owner thread
 #ifdef VEYRA_ENABLE_REMOTEPLAY
