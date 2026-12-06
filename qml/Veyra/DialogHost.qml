@@ -249,6 +249,12 @@ Item {
         }
     }
 
+    // --- 帧率 HUD 设置 -----------------------------------------------------
+    HudSettingsDialog {
+        id: hudSettings
+        dialogHost: host
+    }
+
     Loader {
         active: host.dialog === "audio"
         sourceComponent: AudioSettingsDialog {

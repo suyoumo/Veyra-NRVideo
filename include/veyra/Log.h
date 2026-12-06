@@ -86,6 +86,9 @@ private:
     size_t bufferedLogBytes_=0;
     std::wstring path_;
     uint64_t fileBytes_=0,rotateAtOpen_=0,rotateWhileRunning_=0,nextRotation_=0;
+    // Set when the file handle was lost (a rotation rename/open was refused). The
+    // next line tries to reopen, at most once per second (Log.cpp writeSink).
+    uint64_t lastReopenTick_=0;
     diagnostics::DiagnosticHistory diagnostics_;std::string latestProblem_;
 };
 

@@ -461,6 +461,15 @@ veyra_add_compute_shader(veyra_shader_nv12_upload Nv12Upload)
 # PresentBlit: fullscreen-triangle pixel blit onto flip-model back buffers.
 veyra_add_graphics_shader_pair(veyra_shader_present_blit PresentBlit)
 veyra_add_graphics_shader_pair(veyra_shader_fullscreen_frame_stats FullscreenFrameStats)
+# The same blit with the video overlay (the frame-rate HUD drawn into the swap
+# chain so the video window can stay a whole rectangle and be scanned out directly).
+# It includes PresentBlit.hlsl, so that file is a dependency too.
+veyra_add_graphics_shader_pair(veyra_shader_present_blit_overlay PresentBlitOverlay
+  "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PresentBlit.hlsl")
+# Adaptive-width plan with the overlay: VideoPresenter's ultrawide PSO needs the
+# same 24 constants and t1, or the HUD would vanish at a non-1.0 width ratio.
+veyra_add_graphics_shader_pair(veyra_shader_adaptive_overlay_blit PresentAdaptiveOverlay
+  "${CMAKE_CURRENT_SOURCE_DIR}/shaders/PresentBlit.hlsl")
 veyra_add_compute_shader(veyra_shader_present_motion PresentMotion)
 veyra_add_pixel_shader_variant(veyra_shader_adaptive_blit PresentBlit PresentAdaptive_ps VEYRA_ADAPTIVE_WIDTH)
 veyra_add_compute_shader_variant(veyra_shader_adaptive_motion PresentMotion PresentAdaptiveMotion VEYRA_ADAPTIVE_WIDTH)
@@ -1978,7 +1987,7 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   target_link_libraries(veyra_repair_fg_tests PRIVATE veyra_pipeline veyra_sinks veyra_nvof)
 
   # Headless quality-core runner (Playbook R3.3): the phase5 gate's quality
-  add_library(veyra_engine STATIC src/engine/EngineController.cpp src/engine/EngineWatchdog.cpp src/engine/CaptureDriverWorker.cpp src/engine/PreviewGpuSession.cpp src/engine/CaptureGraphPreparation.cpp src/engine/EngineControllerImage.cpp src/engine/PosterFrame.cpp src/engine/EffectChain.cpp src/engine/PresetLibrary.cpp src/ui/PlayerUiFacade.cpp src/engine/TiledImageProcessor.cpp src/engine/PresetStore.cpp src/engine/VideoPresenter.cpp src/engine/DisplayStateService.cpp src/engine/VideoExportJob.cpp src/engine/ExportStreams.cpp src/engine/ExportQueue.cpp src/engine/ExportJobManager.cpp src/engine/Subtitles.cpp src/engine/FgCompatibilityProbe.cpp src/engine/LiveRecorder.cpp src/engine/LiveScreenshot.cpp src/engine/ReplayBuffer.cpp src/engine/MicrophoneCapture.cpp)
+  add_library(veyra_engine STATIC src/engine/EngineController.cpp src/engine/EngineWatchdog.cpp src/engine/CaptureDriverWorker.cpp src/engine/PreviewGpuSession.cpp src/engine/CaptureGraphPreparation.cpp src/engine/EngineControllerImage.cpp src/engine/PosterFrame.cpp src/engine/EffectChain.cpp src/engine/PresetLibrary.cpp src/ui/PlayerUiFacade.cpp src/engine/TiledImageProcessor.cpp src/engine/PresetStore.cpp src/engine/VideoPresenter.cpp src/engine/DisplayStateService.cpp src/engine/VideoExportJob.cpp src/engine/ExportStreams.cpp src/engine/ExportQueue.cpp src/engine/ExportJobManager.cpp src/engine/Subtitles.cpp src/engine/FgCompatibilityProbe.cpp src/engine/LiveRecorder.cpp src/engine/WindowCaptureFeeder.cpp src/engine/SystemAudioLoopback.cpp src/engine/LiveScreenshot.cpp src/engine/ReplayBuffer.cpp src/engine/MicrophoneCapture.cpp src/engine/StreamShare.cpp)
   target_sources(veyra_pipeline PRIVATE src/guidance/AmdOpticalFlow.cpp
     src/guidance/GpuDisOpticalFlow.cpp third_party/gpu-dis/src/gpu/native_strict_dis_provider.cpp)
   target_include_directories(veyra_pipeline PRIVATE third_party/gpu-dis/src/gpu)
@@ -2005,6 +2014,8 @@ add_executable(veyra_sr_reconstruction_tests tests/integration/SrReconstructionT
   target_compile_options(veyra_engine PRIVATE /utf-8)
   target_compile_definitions(veyra_engine PUBLIC VEYRA_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}" VEYRA_SHADER_DIR="${CMAKE_BINARY_DIR}/shaders")
   target_link_libraries(veyra_engine PUBLIC veyra_pipeline veyra_sources veyra_sinks veyra_ngx veyra_nvof)
+  # 录制界面 (WindowCaptureFeeder.cpp): Windows Graphics Capture + D3D11/D3D12 interop.
+  target_link_libraries(veyra_engine PRIVATE d3d11 d3d12 dxgi windowsapp)
   target_sources(veyra_engine PRIVATE src/engine/ConsoleAimReadback.cpp)
   add_executable(veyra_vfg_export_probe tests/integration/VfgExportProbe.cpp)
   target_compile_features(veyra_vfg_export_probe PRIVATE cxx_std_20)
@@ -2143,7 +2154,8 @@ target_link_options(veyra_hdr_tuning_tests PRIVATE /STACK:33554432)
   target_compile_definitions(veyra_popup_selector_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
   target_link_libraries(veyra_popup_selector_tests PRIVATE veyra_base comctl32)
   add_dependencies(veyra_engine veyra_shader_adaptive_blit veyra_shader_adaptive_motion
-    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats)
+    veyra_shader_hdr_video_sr veyra_shader_present_motion veyra_shader_present_blit veyra_shader_present_blit_overlay
+    veyra_shader_adaptive_overlay_blit veyra_shader_hdr_coverage veyra_shader_fullscreen_frame_stats)
   add_dependencies(veyra_engine veyra_shader_console_aim_luma)
   add_executable(veyra_hdr_color_tests tests/integration/HdrColorTests.cpp)
   add_executable(veyra_hdr_output_tuning_gpu_tests tests/integration/HdrOutputTuningGpuTests.cpp)

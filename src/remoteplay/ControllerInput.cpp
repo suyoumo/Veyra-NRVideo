@@ -34,6 +34,20 @@ void ControllerInput::setFollowLastPressed(bool on){
     if(on!=follow_)enumerateAt_=0;
     follow_=on;
 }
+void ControllerInput::injectButton(unsigned bit,int holdMs){
+    if(bit>=32||holdMs<=0)return;
+    const auto now=std::uint64_t(monotonic100ns());
+    injectRequested100ns_.store(now,std::memory_order_relaxed);
+    injectForwarded100ns_.store(0,std::memory_order_relaxed);
+    injectedBits_.fetch_or(std::uint32_t(1u<<bit),std::memory_order_relaxed);
+    injectUntil100ns_.store(now+std::uint64_t(holdMs)*10000ull,std::memory_order_relaxed);
+}
+bool ControllerInput::missedInjection(HostTime now,HostTime timeout100ns){
+    const auto requested=injectRequested100ns_.load(std::memory_order_relaxed);
+    if(!requested||injectForwarded100ns_.load(std::memory_order_relaxed)>=requested)return false;
+    if(std::uint64_t(now)<requested+std::uint64_t(timeout100ns))return false;
+    injectRequested100ns_.store(0,std::memory_order_relaxed);return true;
+}
 bool ControllerInput::opened(uint32_t id)const{
     if(gamepad_&&SDL_GetGamepadID(gamepad_)==id)return true;
     return std::any_of(others_.begin(),others_.end(),[id](SDL_Gamepad* pad){return SDL_GetGamepadID(pad)==id;});
@@ -72,6 +86,19 @@ ControllerState ControllerInput::poll(bool focused){
     }
     const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count() / 100;
+    // Synthetic press (injectButton): OR-ed in here, before the pad checks below,
+    // so the PS5 "PS 键" buttons work on a machine where no physical pad is
+    // enumerated (the field case: DualSense visible as HID, XInput slots empty).
+    {
+        const auto until=injectUntil100ns_.load(std::memory_order_relaxed);
+        if(until){
+            if(std::uint64_t(now)<until){
+                state.buttons|=injectedBits_.load(std::memory_order_relaxed);
+                injectForwarded100ns_.store(injectRequested100ns_.load(std::memory_order_relaxed),std::memory_order_relaxed);
+            }
+            else{injectedBits_.store(0);injectUntil100ns_.store(0);}
+        }
+    }
     // Follow mode keeps enumerating while a pad is open: a virtual pad created
     // by a streaming tool joins after the local one.
     if((!gamepad_||follow_)&&now>=enumerateAt_){
@@ -146,6 +173,13 @@ ControllerState ControllerInput::poll(bool focused){
         {SDL_GAMEPAD_BUTTON_START,ControllerState::Options},{SDL_GAMEPAD_BUTTON_BACK,ControllerState::Share},
         {SDL_GAMEPAD_BUTTON_GUIDE,ControllerState::PS},{SDL_GAMEPAD_BUTTON_TOUCHPAD,ControllerState::Touchpad}};
     for(auto b:buttons)if(SDL_GetGamepadButton(gamepad_,b.input))state.buttons|=b.output;
+    // PS 键组合: an XInput pad has no Guide button (SDL never reports it for the
+    // XBOX 360 layout), so 选项(12) + 分享(13) held together becomes PS(15) and the
+    // two individual bits are dropped for that frame. Back+Start on an Xbox pad.
+    {
+        constexpr std::uint32_t optionsBit=ControllerState::Options,shareBit=ControllerState::Share,psBit=ControllerState::PS;
+        if((state.buttons&optionsBit)&&(state.buttons&shareBit))state.buttons=(state.buttons&~(optionsBit|shareBit))|psBit;
+    }
     state.leftX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTX);state.leftY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFTY);
     state.rightX=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTX);state.rightY=SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_RIGHTY);
     state.l2=uint8_t(std::max(0,int(SDL_GetGamepadAxis(gamepad_,SDL_GAMEPAD_AXIS_LEFT_TRIGGER)))*255/32767);

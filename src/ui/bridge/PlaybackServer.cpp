@@ -60,6 +60,11 @@ void PlaybackServer::setControlHandlers(ControlHandler control, StateHandler sta
     emit controlChanged();
 }
 
+void PlaybackServer::setPs5Handlers(WakeHandler wake, PressHandler press) {
+    wake_ = std::move(wake);
+    press_ = std::move(press);
+}
+
 bool PlaybackServer::setControlEnabled(bool enabled) {
     if (enabled == controlEnabled()) return true;
     if (enabled && !controlAvailable()) return false;
@@ -132,8 +137,39 @@ void PlaybackServer::handleRequest(QTcpSocket* socket,const QByteArray& request)
         handleControl(socket, method, path, headers.value("authorization"), headers.value("content-type"), request.mid(end + 4));
         return;
     }
-    if(method=="OPTIONS"&&(path=="/play"||path=="/ping")){respond(socket,200,"{}",origin);return;}
+    if(method=="OPTIONS"&&(path=="/play"||path=="/ping"||path=="/ps5/wake"||path.startsWith("/ps5/ps"))){respond(socket,200,"{}",origin);return;}
     if(method=="GET"&&path=="/ping"){respond(socket,200,R"({"ok":true,"app":"veyra"})",origin);return;}
+    // WAKE the saved PS5 without touching the interface: same action as the
+    // "唤醒" button in the PS5 dialog (chiaki wakeup packet to port 987). Lets a
+    // script or another agent start the console before asking Veyra for a source.
+    if(method=="POST"&&path=="/ps5/wake"){
+        QMetaObject::invokeMethod(this,[wake=wake_]{if(wake)wake();},Qt::QueuedConnection);
+        log::info("playback-server","ps5 wake requested through the loopback endpoint");
+        respond(socket,200,R"({"ok":true,"action":"ps5-wake"})",origin);return;
+    }
+    // Synthetic button press (短按/长按) through the controller-only session: same
+    // action as the toolbar buttons, so a script can drive the console. `bit` picks
+    // any ControllerState bit (15 = PS, 0 = cross) for diagnosis.
+    if(method=="POST"&&path.startsWith("/ps5/ps")){
+        int hold=120,bit=15;
+        const auto question=path.indexOf('?');
+        if(question>=0){
+            for(const auto& pair:path.mid(question+1).split('&')){
+                const auto eq=pair.indexOf('=');
+                if(eq<=0)continue;
+                bool ok=false;
+                const int value=pair.mid(eq+1).toInt(&ok);
+                if(!ok)continue;
+                if(pair.left(eq)=="hold")hold=value;
+                else if(pair.left(eq)=="bit")bit=value;
+            }
+        }
+        hold=std::clamp(hold,40,3000);
+        bit=std::clamp(bit,0,15);
+        QMetaObject::invokeMethod(this,[press=press_,hold,bit]{if(press)press(bit,hold);},Qt::QueuedConnection);
+        log::info("playback-server",std::format("ps5 button press requested through the loopback endpoint (bit {} {} ms)",bit,hold));
+        respond(socket,200,QByteArray::fromStdString(std::format("{{\"ok\":true,\"action\":\"ps5-ps\",\"bit\":{},\"hold\":{}}}",bit,hold)),origin);return;
+    }
     if(method!="POST"||path!="/play"){respond(socket,404,R"({"ok":false,"error":"not found"})",origin);return;}
     if(headers.value("content-type").split(';').first().trimmed().toLower()!="application/json"){
         respond(socket,415,R"({"ok":false,"error":"expected application/json"})",origin);return;
@@ -264,7 +300,10 @@ void PlaybackServer::onNewConnection(){
                         if(!ok||length>maxBody){reject(413,R"({"ok":false,"error":"request too large"})");return;}
                     }
                 }
-                if(pending->bytes.startsWith("POST ")&&!seen){reject(411,R"({"ok":false,"error":"content length required"})");return;}
+                // /ps5/wake and /ps5/ps carry no body: accept them without
+                // Content-Length so a plain `curl -X POST` works (framing stays bounded).
+                const bool bodylessWake=pending->bytes.startsWith("POST /ps5/wake ")||pending->bytes.startsWith("POST /ps5/ps");
+                if(pending->bytes.startsWith("POST ")&&!seen&&!bodylessWake){reject(411,R"({"ok":false,"error":"content length required"})");return;}
                 pending->expected=end+4+qsizetype(length);
             }
             if(pending->bytes.size()<pending->expected)return;

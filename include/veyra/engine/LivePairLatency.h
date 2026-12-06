@@ -14,10 +14,23 @@ class LivePairLatency {
     static constexpr size_t kMaxSamples=64;
     std::deque<Sample> samples_;
     int64_t selected_=0;
+    bool lowLatency_=false;
+    int64_t lowLatencyLead_=0;
 public:
     // Beyond the 95th percentile of readiness; LiveArrivalSmoother::kLead100ns
     // takes part of it back on callback-anchored capture.
     static constexpr int64_t kMargin100ns=5000;
+    // 低延迟上屏: the phase follows the median readiness instead of the 95th
+    // percentile, minus `lead`. A generated frame that is then late expires and
+    // the next real frame takes its place, so the output frame rate is kept by
+    // the real frames; the picture loses only that one interpolation.
+    static constexpr int kLowLatencyPercentile=50;
+    static constexpr int64_t kLowLatencyMaxLead100ns=8000;
+    void setLowLatency(bool on,int64_t lead100ns){
+        lowLatency_=on;
+        lowLatencyLead_=std::clamp(lead100ns,int64_t(0),kLowLatencyMaxLead100ns);
+    }
+    bool lowLatency()const{return lowLatency_;}
     void reset(){samples_.clear();selected_=0;}
     void observe(int64_t now,int64_t requiredDelay){
         if(requiredDelay<=0||requiredDelay>20000000)return;
@@ -47,15 +60,19 @@ public:
         // A gap in readiness observations is expected when pairs are skipped.
         // Retain the last phase until enough new samples arrive.
         auto phase=std::min(selected_?selected_:legacyDelay,limit);
+        // 2.2.3 lets a fast slew work from 3 samples; ours still picks the
+        // 低延迟 median phase instead of the 95th percentile in low latency.
         const size_t minSamples = fastSlew ? 3 : 8;
         if(count>=minSamples){
-            const auto index=(count*95+99)/100-1;
+            const auto index=lowLatency_?(count*kLowLatencyPercentile+99)/100-1:(count*95+99)/100-1;
             std::nth_element(current.begin(),current.begin()+index,current.begin()+count);
             // 0.5 ms covers wake-up jitter with MMCSS. The allowance lets
             // readiness move past the legacy delay for deduplicated capture
             // and when interpolation needs extra time.
             const auto margin = fastSlew ? (kMargin100ns / 2) : kMargin100ns;
-            const auto target=std::min(limit,current[index]+margin);
+            // (ours) the low-latency lead comes off the margin, after 2.2.3's
+            // fast-slew halving.
+            const auto target=std::min(limit,current[index]+margin-lowLatencyLead_);
             phase=std::clamp(selected_?selected_-step:legacyDelay,target,limit);
         }
         if(rememberPhase)selected_=phase;
@@ -145,15 +162,30 @@ public:
     // One call per capture pair after its FG decision; true: show this pair's
     // real frame without the FG phase. admitted: the pair runs FG, or (while
     // held) its dry run fits. shortPair: a rejection for a pair spanning less
-    // than 3/4 of the content beat.
-    bool observe(int64_t now,bool admitted,bool ultraLow=false,bool shortPair=false){
+    // than 3/4 of the content beat. `repeated` (ours, fgSkipRepeats): the
+    // source repeated its last picture and the pair was skipped for that
+    // reason, not because FG was rejected; while held it neither counts
+    // towards the resume run nor breaks it.
+    bool observe(int64_t now,bool admitted,bool ultraLow=false,bool shortPair=false,bool repeated=false){
         if(admitted){
             rejectedSince_=0;rejected_=shortRejected_=0;
             if(held_&&++admittedRun_<(shortHold_?1u:kResumePairs))return true;
             held_=false;shortHold_=false;admittedRun_=0;
             return false;
         }
+        // A repeated pair says nothing about whether FG fits, so while the hold
+        // is on it neither counts towards the resume run nor breaks it.
+        // Counting it as a rejection kept the hold on for the rest of a
+        // session: 30 fps content in a 60 Hz transport alternates new and
+        // repeated pictures, so eight admitted pairs never came in a row once
+        // a still second had set the hold (2026-11-25, VFG 2X at 4K: 3
+        // generated frames in 30 s, 1% low 60).
+        if(repeated&&held_)return true;
         admittedRun_=0;
+        // While the hold is off a repeated pair is still a pair without a
+        // generated frame: it starts the rejection clock like a rejection, so
+        // a still picture lets the real frames go out when ready after the
+        // usual second. An admitted pair in between stops the clock as always.
         if(!rejectedSince_)rejectedSince_=now;
         ++rejected_;shortRejected_+=shortPair;
         const int64_t limit=ultraLow?kUltraLowHold100ns:kHold100ns;

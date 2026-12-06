@@ -1,6 +1,12 @@
 // QML bridge: RemotePlay responsibilities.
 #include "../QmlPlayerBridge_p.h"
 
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+// Defined in RemotePlaySessionSource.cpp: sampled by tickPs5Control()'s
+// controller-queue auto-recovery, so it stays out of the shared headers.
+namespace veyra::source { std::uint64_t controllerQueueOverflowCount(); }
+#endif
+
 namespace veyra::ui {
 // --- PS5 Remote Play (P4-e) ---------------------------------------------------
 namespace {
@@ -716,6 +722,23 @@ void QmlPlayerBridge::ps5Wake() {
     VEYRA_PS5_LAUNCH(work);
 #endif
 }
+void QmlPlayerBridge::ps5PressPs(int holdMs, int bit) {
+#ifdef VEYRA_ENABLE_REMOTEPLAY
+    const int ms = std::clamp(holdMs, 40, 3000);
+    // Bit index is ControllerState::Button (0 cross … 12 options, 13 share,
+    // 14 touchpad, 15 PS).
+    const unsigned index = unsigned(std::clamp(bit, 0, 15));
+    const bool live = impl_->engine.remoteControlRequested();
+    // Only a live session has a poll() that could take the press; queueing it
+    // otherwise would look like a stall to the auto-recovery below.
+    if (live) impl_->controller.injectButton(index, ms);
+    veyra::log::info("remoteplay-input", std::format("synthetic button bit={} {} ms requested={}", index, ms, live));
+    impl_->ps5Status = live
+        ? tr("已发送按键 %1（%2 ms）").arg(int(index)).arg(ms)
+        : tr("按键没有通道：先在采集卡对话框里开启「PS5 手柄控制」，并让主机保持醒着");
+    emit ps5Changed();
+#endif
+}
 void QmlPlayerBridge::ps5Forget() {
 #ifdef VEYRA_ENABLE_REMOTEPLAY
     if (impl_->ps5Busy || impl_->ps5Profile.empty()) return;
@@ -1003,6 +1026,43 @@ void QmlPlayerBridge::tickPs5Control(bool force) {
     if (!force && !i.ps5ControlNoPair && i.prefBool("ps5CaptureControl", false) && captureCardLive() && !i.engine.remoteControlRequested())
         startPs5Control(false);
     const auto st = i.engine.remoteControlStatus();
+    // Controller queue auto-recovery (PS5 手柄控制): a stalled session shows up as
+    // repeated 16-deep queue overflows (RemotePlaySessionSource) or as a synthetic
+    // press poll() never took. Restart once; storms are capped at one per 30 s.
+    static auto recoverySampledAt = std::chrono::steady_clock::time_point{};
+    static auto recoveryRestartedAt = std::chrono::steady_clock::time_point{};
+    static std::deque<std::pair<std::chrono::steady_clock::time_point, std::uint64_t>> overflowWindow;
+    static bool recovering = false;
+    const auto recoveryNow = std::chrono::steady_clock::now();
+    if (!st.requested) {
+        recoverySampledAt = {};
+        overflowWindow.clear();
+        // Drop a press left over from a session that is gone; it must not look
+        // like a stall once the next session starts.
+        i.controller.missedInjection(remoteplay::monotonic100ns(), 0);
+    } else if (!st.pinRequired && !st.starting && !recovering && recoveryNow - recoverySampledAt >= std::chrono::seconds(1)) {
+        recoverySampledAt = recoveryNow;
+        const auto overflows = source::controllerQueueOverflowCount();
+        while (!overflowWindow.empty() && recoveryNow - overflowWindow.front().first > std::chrono::seconds(10))
+            overflowWindow.pop_front();
+        const bool queueStalled = !overflowWindow.empty() && overflows - overflowWindow.front().second >= 2;
+        overflowWindow.emplace_back(recoveryNow, overflows);
+        // Consumed even while the storm guard blocks: one stale press must not
+        // restart a session that was already recovered for it.
+        const bool injectionStalled = i.controller.missedInjection(remoteplay::monotonic100ns(), 20000000);
+        const bool stormGuard = recoveryRestartedAt.time_since_epoch().count() != 0 &&
+            recoveryNow - recoveryRestartedAt < std::chrono::seconds(30);
+        if (!stormGuard && (queueStalled || injectionStalled)) {
+            recovering = true;
+            recoveryRestartedAt = recoveryNow;
+            overflowWindow.clear();
+            veyra::log::warn("remoteplay-control", "auto-restart: controller queue stalled");
+            stopPs5Control();
+            startPs5Control(true);
+            recovering = false;
+            return; // startPs5Control() re-entered tick with the fresh status
+        }
+    }
     i.ps5ControlPrompt=st.loginPin;
     QString state = QStringLiteral("off");
     if (i.ps5ControlNoPair && !st.requested) state = QStringLiteral("nopair");

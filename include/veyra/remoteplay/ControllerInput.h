@@ -2,6 +2,7 @@
 #include "Types.h"
 #include "TriggerFilter.h"
 #include "HapticsRumbleFallback.h"
+#include <atomic>
 #include <deque>
 #include <string>
 #include <vector>
@@ -19,6 +20,13 @@ public:
     // after a local pad still works. Off (default): the first pad found.
     void setFollowLastPressed(bool on);
     ControllerState poll(bool focused);
+    // Synthetic press for the controller-only session (the PS5 "PS 键" button):
+    // the bit is OR-ed into the state until the hold time elapses, so a console
+    // wake or the user-select screen can be driven without a pad attached.
+    void injectButton(unsigned bit,int holdMs);
+    // True once when a synthetic press was never taken by poll(): the pad reader
+    // stalled. Consumed, so one missed press causes at most one recovery.
+    bool missedInjection(HostTime now,HostTime timeout100ns);
     void feedback(ControllerFeedback,bool focused);
     void releaseEffects();
     bool calibrate();
@@ -52,6 +60,13 @@ private:
     unsigned calibrationSamples_=0;bool calibrating_=false,haveGyro_=false,haveAccel_=false;
     HostTime calibrationStart_=0;uint64_t sensorStamp_=0;
     TriggerFilter triggerFilter_;
+
+    // Synthetic press state (injectButton): bits to OR in, the 100 ns timestamp
+    // after which they stop counting, and when a press was requested/delivered.
+    std::atomic<std::uint32_t> injectedBits_{0};
+    std::atomic<std::uint64_t> injectUntil100ns_{0};
+    std::atomic<std::uint64_t> injectRequested100ns_{0};
+    std::atomic<std::uint64_t> injectForwarded100ns_{0};
 
 
 };

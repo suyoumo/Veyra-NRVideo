@@ -364,19 +364,35 @@ bool QmlPlayerBridge::setPreference(const QString& key, const QVariant& value) {
         // cap (0 keeps the presented rate).
         {"recordBitrateMbps", {0, 400}},
         {"recordFps", {0, 240}},
+        // 麦克风增强: 0 off, 1..3 stronger (recorder-side lift + limiter).
+        {"recordMicBoost", {0, 3}},
         {"recordSplitSeconds", {0, 86400}},
         {"recordSplitMiB", {0, 1048576}},
         // 设置 → 播放 → 二次编码: 0 off, 1 quarter-resolution first pass, 2 full.
         {"recordMultipass", {0, 2}},
         {"virtualCameraFps", {0, 120}},
         {"fullscreenFrameStatsCorner", {0, 3}},
+        // 简要画面 HUD 位置：0 关，1 左上，2 右上，3 左下，4 右下，5 左上置顶，6 右上置顶。
+        {"hudCorner", {0, 6}},
+        // 帧率与延迟 HUD 的下移量 (px): keeps it clear of the game's own UI.
+        {"hudOffsetY", {0, 400}},
+        // HUD 字号缩放百分比 (100 = 原大小)；串流到 1080p 时调到 150–200。
+        {"hudScale", {80, 200}},
+        // 哪几行显示：bit0 帧率, 1 1% low, 2 采集延迟, 3 引擎延迟,
+        // 4 上屏等待, 5 上屏总延迟, 6 处理耗时. 127 = 全部.
+        {"hudItems", {0, 127}},
         // Instant replay (#103): seconds the buffer keeps.
         {"replaySeconds", {15, 600}},
+        // 区域录制: the dragged rectangle, in monitor pixels.
+        {"recordRegionX", {0, 16384}},
+        {"recordRegionY", {0, 16384}},
+        {"recordRegionW", {0, 16384}},
+        {"recordRegionH", {0, 16384}},
         {"vfgFlowResolution", {540, 1080}},
         {"vfgHighFlowResolution", {384, 540}},
         {"vsrStrength", {0, 100}},
         {"nisSharpness", {0, 100}}};
-    static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
+    static const QStringList flags{"recordHevc", "recordCfr", "recordAudio", "recordUi", "recordFullscreen", "recordRegion", "recordMic", "recordMicTrack", "replayEnabled", "subtitleEnabled", "subtitleBackground", "subtitleFit",
                                    "subtitleSecondLanguage", "audioForceStereo", "captureAudioMonitor", "captureHdmiPassthrough", "holdCompare",
                                    "magewellLowLatency", "blackmagicNativeCapture", "captureShowAllFrameRates", "cinePillHidden", "exportStopsPlayback", "obsGameCapture", "autoResume", "startFullscreen", "fullscreenMemoryProtection", "prewarmEnhancement", "prewarmNgxCore", "processAtDisplaySize", "hdrFgCompatibility", "computeOnMonitorGpu", "deinterlace", "networkAutoReconnect",
                                    // 设置 → 外观 → 启动动画 / 启动音乐 / 剔除遮罩（2.1.9）

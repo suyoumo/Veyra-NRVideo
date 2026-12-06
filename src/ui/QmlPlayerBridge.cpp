@@ -4,8 +4,165 @@
 #include "veyra/sink/AudioGain.h"
 #include "veyra/engine/MicrophoneCapture.h"
 #include "veyra/ui/NvidiaVrrProfileController.h"
+#include <QProcess>
+#include <QVector>
+#include <map>
 
 namespace veyra::ui {
+namespace {
+// PresentMon reader (HUD "上屏等待"). The in-app DXGI frame statistics stop
+// describing a present->display delay once VRR drops the fixed vblank grid, so
+// the interface shows the ETW-truth instead: a child PresentMon writes its CSV,
+// this tailer keeps the last samples for our own process and the HUD reads them
+// through presentMonP50Ms(). PresentMon.exe is optional: without it the HUD
+// falls back to the internal figure.
+struct PresentMonTailer {
+    QProcess process;
+    QByteArray carry;
+    QVector<double> latencies, intervals;
+    QStringList modes;
+    int colUntil=-1, colBetween=-1, colMode=-1;
+    double p50=0, p95=0, between=0;
+    bool started=false;
+    bool exitLogged=false;
+    int failures=0;
+    qint64 lastLogMs=0, lastRowMs=0, restartAtMs=0;
+
+    void clear() { latencies.clear(); intervals.clear(); modes.clear(); p50=p95=between=0; }
+
+    // Once a second, the ETW figures next to the interface's own DXGI reading
+    // (display-latency), so a log holds both rulers of the same session. The
+    // present mode says whether the video reached the panel through a hardware
+    // flip (about 1.5 ms) or through composition (one to two refreshes).
+    void logSummary() {
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        if (lastLogMs && now-lastLogMs<1000) return;
+        lastLogMs=now;
+        std::map<QString,int> counts;
+        for (const auto& mode : modes) ++counts[mode];
+        std::string modeText;
+        for (const auto& [mode,count] : counts) { if (!modeText.empty()) modeText+=", "; modeText+=mode.toStdString()+"="+std::to_string(count); }
+        const char* state=!started?"stopped":process.state()==QProcess::Running?"running":process.error()==QProcess::FailedToStart?"failed to start":"exited";
+        veyra::log::info("present-mon",std::format("state={} failures={} p50Ms={:.3f} p95Ms={:.3f} betweenDisplayMs={:.3f} samples={} modes={} (ETW truth for this process: Present call start -> displayed on screen; the interface shows p50 as 上屏等待 when samples >= 8)",
+            state,failures,p50,p95,between,latencies.size(),modeText.empty()?"-":modeText));
+    }
+
+    void start(const QString& logDir) {
+        Q_UNUSED(logDir)
+        if (started || failures>=3) return;
+        if (QDateTime::currentMSecsSinceEpoch()<restartAtMs) return;
+        QString tool=QCoreApplication::applicationDirPath()+"/PresentMon.exe";
+        if (!QFile::exists(tool)) tool=QCoreApplication::applicationDirPath()+"/tools/PresentMon.exe";
+        if (!QFile::exists(tool)) { failures=3; return; }
+        QString exe=QFileInfo(QCoreApplication::applicationFilePath()).fileName();
+        // --output_stdout: PresentMon holds an --output_file exclusively, so the
+        // CSV could not be read while it ran.
+        // One fixed session name with --stop_existing_session: a session whose
+        // process was killed (a restarted or crashed parent) stays alive in the
+        // kernel and keeps losing events; after a few of them no new session got
+        // any data. PresentMon stops the stale one itself. A per-PID name, used
+        // before, only made sure every stale session had a name of its own.
+        const QString session=QStringLiteral("veyra-hud");
+        QStringList args{"--process_name",exe,"--output_stdout","--no_console_stats",
+                         "--session_name",session,"--stop_existing_session",
+                         "--timed","3600","--terminate_after_timed",
+                         "--no_track_input","--no_track_gpu"};
+        process.setProgram(tool);
+        process.setArguments(args);
+        process.setProcessChannelMode(QProcess::SeparateChannels);
+        carry.clear(); colUntil=colBetween=colMode=-1;
+        exitLogged=false;
+        process.start();
+        started=true;
+    }
+
+    // Do not leave the ETW session running when the bridge goes away.
+    ~PresentMonTailer() {
+        if (process.state()!=QProcess::NotRunning) {
+            process.kill();
+            process.waitForFinished(1000);
+        }
+    }
+
+    static void splitCsv(const QByteArray& line, QList<QByteArray>& out) {
+        out.clear();
+        QByteArray field;
+        bool quoted=false;
+        for (char c : line) {
+            if (c=='"') { quoted=!quoted; continue; }
+            if (c==',' && !quoted) { out.append(field); field.clear(); continue; }
+            field.append(c);
+        }
+        out.append(field);
+    }
+
+    void poll() {
+        if (!started) return;
+        const QByteArray chunk=process.readAllStandardOutput();
+        carry+=chunk;
+        QList<QByteArray> fields;
+        int nl=-1;
+        while ((nl=carry.indexOf('\n'))>=0) {
+            QByteArray line=carry.left(nl);
+            carry.remove(0,nl+1);
+            if (line.endsWith('\r')) line.chop(1);
+            if (line.isEmpty()) continue;
+            splitCsv(line,fields);
+            if (colUntil<0) {
+                // Column names changed case between PresentMon 1.x (msUntilDisplayed)
+                // and 2.x (MsUntilDisplayed); matching the old spelling exactly
+                // left the feed empty with the bundled 2.6.
+                for (int i=0;i<fields.size();++i) {
+                    const QByteArray name=fields[i].toLower();
+                    if (name=="msuntildisplayed") colUntil=i;
+                    else if (name=="msbetweendisplaychange") colBetween=i;
+                    else if (name=="presentmode") colMode=i;
+                }
+                continue;
+            }
+            if (colUntil>=fields.size()) continue;
+            lastRowMs=QDateTime::currentMSecsSinceEpoch();
+            if (colMode>=0 && colMode<fields.size()) { modes.append(QString::fromLatin1(fields[colMode])); if (modes.size()>400) modes.removeFirst(); }
+            bool ok=false;
+            const double v=fields[colUntil].toDouble(&ok);
+            if (ok && v>0 && v<500) { latencies.append(v); if (latencies.size()>400) latencies.removeFirst(); failures=0; }
+            if (colBetween>=0 && colBetween<fields.size()) {
+                bool ok2=false;
+                const double b=fields[colBetween].toDouble(&ok2);
+                if (ok2 && b>0 && b<500) { intervals.append(b); if (intervals.size()>400) intervals.removeFirst(); }
+            }
+        }
+        if (latencies.size()>=8) {
+            QVector<double> sorted=latencies;
+            std::sort(sorted.begin(),sorted.end());
+            p50=sorted[(sorted.size()-1)/2];
+            p95=sorted[std::min<int>(sorted.size()-1,int((sorted.size()-1)*0.95))];
+        }
+        if (intervals.size()>=8) {
+            QVector<double> sorted=intervals;
+            std::sort(sorted.begin(),sorted.end());
+            between=sorted[(sorted.size()-1)/2];
+        }
+        const auto now=QDateTime::currentMSecsSinceEpoch();
+        // --timed ends the capture after an hour; a child can also die or fail to
+        // start. Figures from a dead child must not stay on screen: forget them
+        // and start a new one a few seconds later (giving up after three in a row).
+        if (process.state()!=QProcess::Running) {
+            if (!exitLogged) { exitLogged=true; logSummary(); if (process.error()==QProcess::FailedToStart) ++failures; }
+            clear();
+            started=false;
+            restartAtMs=now+5000;
+            return;
+        }
+        // No frame of ours for two seconds (capture closed): the last session's
+        // numbers are history, not what the interface should show next.
+        if (lastRowMs && now-lastRowMs>2000 && !latencies.isEmpty()) { clear(); lastRowMs=now; }
+        logSummary();
+    }
+};
+PresentMonTailer& presentMonTailer() { static PresentMonTailer tailer; return tailer; }
+}
+
 namespace {bool prepareStartupPreset(const engine::PresetEntry& entry, engine::ChainSession& session,
                           engine::EnhancementSettings& settings, QString& error) {
     if (!session.select(entry.kind)) {
@@ -94,6 +251,10 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     // The compute GPU decides which effects exist, so it is settled before
     // anything below samples the capabilities or restores the saved chain.
     impl_->loadPrefs();
+    // 区域录制: the rectangle is a choice for this session. Every launch starts
+    // without one, so the first take asks to draw it instead of silently
+    // recording yesterday's crop; later takes reuse what was drawn.
+    if (impl_->prefBool("recordRegion", false)) impl_->prefs[QStringLiteral("recordRegionW")] = 0;
 #if defined(VEYRA_ENABLE_REMOTEPLAY) || defined(VEYRA_ENABLE_MOONLIGHT) || defined(VEYRA_ENABLE_XBOX)
     impl_->streamInput = std::make_unique<ui::StreamInputCapture>(engine,
         QString::fromStdWString((impl_->dataDir / L"ps5-keyboard-map.v1.json").wstring()),
@@ -367,6 +528,14 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool on = p.value(QStringLiteral("pacingRepair")).toBool();
             if (s.pacingRepair != on) { s.pacingRepair = on; changed = true; }
         }
+        if (p.contains(QStringLiteral("fgLowLatencyPresent"))) {
+            const bool on = p.value(QStringLiteral("fgLowLatencyPresent")).toBool();
+            if (s.fgLowLatencyPresent != on) { s.fgLowLatencyPresent = on; changed = true; }
+        }
+        if (p.contains(QStringLiteral("fgSkipRepeats"))) {
+            const bool on = p.value(QStringLiteral("fgSkipRepeats")).toBool();
+            if (s.fgSkipRepeats != on) { s.fgSkipRepeats = on; changed = true; }
+        }
         if (p.contains(QStringLiteral("hudAllEffects"))) {
             const bool on = p.value(QStringLiteral("hudAllEffects")).toBool();
             if (s.hudAllEffects != on) { s.hudAllEffects = on; changed = true; }
@@ -472,6 +641,23 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
     connect(impl_->prefsSaveTimer,&QTimer::timeout,this,[this]{
         if(!impl_->savePrefs())veyra::log::warn("ui-prefs","pending preferences not saved");
     });
+    // PresentMon HUD feed: start the child once the log directory is known, then
+    // tail its CSV and let the HUD read the truth. No PresentMon, no change.
+    auto* presentMonTimer=new QTimer(this);
+    connect(presentMonTimer,&QTimer::timeout,this,[this]{
+        auto& tailer=presentMonTailer();
+        if(!tailer.started){
+            const QString logPath=logFile();
+            if(!logPath.isEmpty())tailer.start(QFileInfo(logPath).absolutePath());
+        }
+        tailer.poll();
+    });
+    presentMonTimer->start(700);
+    // 视频直出: the HUD as a bitmap for the present blit (refreshHudOverlay).
+    // 250 ms is enough for a readout and costs one small GDI+ bitmap.
+    auto* hudOverlayTimer=new QTimer(this);
+    connect(hudOverlayTimer,&QTimer::timeout,this,[this]{refreshHudOverlay();});
+    hudOverlayTimer->start(250);
     impl_->timer = new QTimer(this);
     connect(impl_->timer, &QTimer::timeout, this, [this] {
         const bool had = impl_->haveSnapshot;
@@ -557,7 +743,20 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
             const bool listening=impl_->recordingState.value("microphone").toBool()||impl_->replayState.value("microphone").toBool();
             const auto mic=listening?engine::microphoneStatus():engine::MicrophoneStatus{};
             const QString reason=listening&&!mic.open&&!mic.error.empty()?uiText(mic.error):QString();
-            if(reason!=impl_->microphoneNotice){impl_->microphoneNotice=reason;if(!reason.isEmpty())emit notice(tr("麦克风：%1").arg(reason),true);}
+            // MicrophoneCapture retries a failed open with a 1 s backoff, and a
+            // Bluetooth headset often needs that one retry (field report: first
+            // open hr=0x800705B4, second open fine, microphoneGaps=0). An error
+            // that clears within 3 s is no microphone problem: the notice waits
+            // until the device has stayed unopened that long.
+            if(reason.isEmpty()||mic.open)impl_->microphoneErrorSince=std::chrono::steady_clock::time_point{};
+            else if(impl_->microphoneErrorSince==std::chrono::steady_clock::time_point{})impl_->microphoneErrorSince=std::chrono::steady_clock::now();
+            if(reason.isEmpty()){
+                // Recovered or not listening: the same reason may be announced again.
+                impl_->microphoneNotice.clear();
+            }else if(std::chrono::steady_clock::now()-impl_->microphoneErrorSince>=std::chrono::seconds(3)&&reason!=impl_->microphoneNotice){
+                impl_->microphoneNotice=reason;
+                emit notice(tr("麦克风：%1").arg(reason),true);
+            }
         }
   // Custom: a display change re-applies that device's HDR curve. The id check is
   // a few Win32 calls, so this is safe on the polling path.
@@ -710,6 +909,8 @@ QmlPlayerBridge::QmlPlayerBridge(engine::EngineController& engine, std::filesyst
                     impl_->netLossNoticeAt = now;
                 }
             }
+            // 「自动」倍率：每个会话进入播放后决定一次（见 applyFgAutoMultiplier）。
+            maybeApplyFgAutoMultiplier();
             const bool structuralChanged = !had ||
                 wasSession != s.sessionId || wasTransport != s.transport || wasRunning != s.running ||
                 wasImage != s.image || wasFailed != s.failed || wasOpeningSource != impl_->openingSource ||
@@ -973,5 +1174,12 @@ QmlPlayerBridge::~QmlPlayerBridge() {
 }
 
 
+
+// PresentMon HUD feed (see PresentMonTailer above). 0/false before the child has
+// produced enough samples, so the HUD can fall back to the internal figure.
+bool QmlPlayerBridge::presentMonKnown() const { return presentMonTailer().p50>0; }
+double QmlPlayerBridge::presentMonP50Ms() const { return presentMonTailer().p50; }
+double QmlPlayerBridge::presentMonP95Ms() const { return presentMonTailer().p95; }
+double QmlPlayerBridge::presentMonBetweenMs() const { return presentMonTailer().between; }
 
 } // namespace veyra::ui

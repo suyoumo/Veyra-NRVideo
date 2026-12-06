@@ -41,9 +41,22 @@ RowLayout {
         spacing: 2
         Layout.maximumWidth: Math.max(0, light.width - 40)
         Layout.preferredWidth: Math.min(implicitWidth, light.width * 0.85)
+        // The block below is always two lines tall: while this text carries the
+        // whole description it reserves the tallest line count it has needed at
+        // this width (never given back), and with light.action set it takes one
+        // line and the detail below takes the second. It has to be constant:
+        // this block's height becomes ProPage.metersHeight and from there the
+        // height of the native picture window, and runStatusDetail is a live
+        // reading whose 1<->2 line flips resized (and, with the region reset,
+        // flashed) the picture about once a second (field report 2026-11-26).
+        FontMetrics { id: statusMetrics; font.family: Theme.fontUi; font.pixelSize: 11 }
         Text {
+            id: statusText
             objectName: "run-status"
+            property int reservedLines: 1
+            readonly property int rowLines: light.action.length > 0 ? 1 : Math.max(1, reservedLines)
             Layout.fillWidth: true
+            Layout.preferredHeight: Math.ceil(rowLines * statusMetrics.height) + 1
             text: (light.action.length > 0 ? light.summary : light.description).replace(/ fps\b/g, "\u00A0fps")
             color: light.tone
             font.family: Theme.fontUi
@@ -51,8 +64,10 @@ RowLayout {
             font.weight: Font.Medium
             horizontalAlignment: Text.AlignRight
             wrapMode: Text.Wrap
-            maximumLineCount: light.action.length > 0 ? 2147483647 : 2
-            elide: light.action.length > 0 ? Text.ElideNone : Text.ElideRight
+            maximumLineCount: light.action.length > 0 ? 1 : 2
+            elide: Text.ElideRight
+            onLineCountChanged: if (light.action.length === 0 && lineCount > reservedLines) reservedLines = lineCount
+            onWidthChanged: reservedLines = 1
             Accessible.name: text
             Accessible.description: veyra.runStatusHint
         }
