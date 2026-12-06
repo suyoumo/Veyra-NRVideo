@@ -237,6 +237,19 @@ void QmlPlayerBridge::refreshHudOverlay() {
     // direct scanout: measured Composed 400/400 frames with the grab, Independent
     // Flip 400/400 without it. Nothing here touches the window.
     auto& i = *impl_;
+    // VEYRA_HUD_PROBE=1: why the bridge did or did not send an overlay. A missing
+    // HUD is otherwise silent on this side.
+    static const bool hudProbeOn = GetEnvironmentVariableW(L"VEYRA_HUD_PROBE", nullptr, 0) > 0;
+    if (hudProbeOn) {
+        static auto lastDiag = std::chrono::steady_clock::time_point{};
+        const auto nowDiag = std::chrono::steady_clock::now();
+        if (nowDiag - lastDiag >= std::chrono::seconds(1)) {
+            lastDiag = nowDiag;
+            veyra::log::info("hud-diag", std::format("directPresent={} corner={} videoWindow={} running={}",
+                i.prefBool("directPresent", false), i.prefInt("hudCorner", 0),
+                i.videoWindow != nullptr, i.snapshot.running));
+        }
+    }
     if (!i.prefBool("directPresent", false)) { if (hudOverlayShown_) { hudOverlayShown_ = false; i.engine.setVideoOverlay({}); } return; }
     const int corner = i.prefInt("hudCorner", 0);
     if (corner <= 0 || i.videoWindow == nullptr || !i.snapshot.running) {

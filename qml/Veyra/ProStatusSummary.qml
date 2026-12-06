@@ -27,8 +27,6 @@ GridLayout {
         wrapMode: Text.NoWrap
         maximumLineCount: 1
         elide: Text.ElideRight
-        onLineCountChanged: if (lineCount > summary.optionLines) summary.optionLines = lineCount
-        onWidthChanged: summary.optionLines = 1
         HoverHandler { id: optionsHover }
         ToolTip.visible: optionsHover.hovered
         ToolTip.delay: 400
