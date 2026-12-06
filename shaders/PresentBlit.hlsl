@@ -28,7 +28,6 @@ cbuffer PresentBlitConstants : register(b0)
     // a no-op at its default (lift 0, mid 203, start 0, cap 0).
     float4 curve0;  // x=shadow lift EV, y=shadow range nits, z=mid-gray nits, w=highlight start nits
     float4 curve1;  // x=roll-off scale nits, y=peak cap nits (0 = off)
-    float4 curve1;  // x=roll-off scale nits, y=peak cap nits (0 = off)
                     // z=adaptive width ratio, w=unused
     // Custom: the per-pixel Dolby Vision expansion's two nits values. Kept in their
     // own float4 because curve1.z carries the adaptive width ratio (a 2.2.2 feature)
