@@ -41,7 +41,12 @@ Item {
             veyra.runStatusDetail = "Без генерации кадров · 60,00 кадр/с · Целевая частота 60,0 кадр/с"
             veyra.runStatusHint = "Подключите USB-карту захвата напрямую к порту USB 3.0 или быстрее на задней панели материнской платы, без хаба и удлинителя."
             tryCompare(label, "text", veyra.runStatus + " · " + veyra.runStatusAction)
-            tryVerify(() => !label.truncated && label.lineCount > 1 && label.contentWidth <= label.width + 1)
+            // The action is single-line by design: it elides, and the detail keeps the second row.
+            tryVerify(() => label.lineCount === 1 && label.maximumLineCount === 1 && label.truncated)
+            compare(label.rowLines, 1)
+            compare(label.elide, Text.ElideRight)
+            const detail = label.parent.children[1]
+            verify(detail && detail.visible && detail.text === veyra.runStatusDetail)
             mouseMove(label, label.width / 2, label.height / 2)
             tryCompare(tip, "opened", true)
             verify(tip.text.endsWith(veyra.runStatusHint))

@@ -46,6 +46,12 @@ struct CaptureMetrics {
     double callbackFps=0, readAgeMs=0, frameAgeMs=0;
     bool sampledBlack=false; // Sparse source pixels, not input signal detection.
 };
+// Last capture-driver-age window (driver frame timestamp -> our callback): the
+// same figures the capture-driver-age log line prints, 0 before the first
+// window. Free functions (like magewell::measuredLatencyMs) so the interface can
+// show the card's own latency without threading it through the engine snapshot.
+double captureDriverAgeP50Ms();
+double captureDriverAgeP95Ms();
 struct CaptureFormatQueryInfo {
     long code=0;
     std::wstring stage;
@@ -103,7 +109,15 @@ public:
     void setVerticalFlip(bool enabled);
     // Content dedup: compare every sample's whole picture with the last new one and
     // number the pictures (CaptureUploadFrame.h). Any thread; applies to the next sample.
+    // Custom: the comparison reads every 8th row (kPictureCompareRowStep in the
+    // .cpp, with the measurements). observe() and commit() share the plane
+    // layout, so the reference holds exactly the rows compared. There is no
+    // switch: it runs whenever dedup, fixed 60->30, cadence repair or
+    // fgSkipRepeats asks for the comparison, and not otherwise.
     void setPictureCompare(bool enabled, bool retainFirstUnread = false);
+    // Custom: mean comparison time per sample since the previous call, for the
+    // per-second picture-compare log line.
+    static double takePictureCompareAvgMs();
     // N1 diagnostic: keep the legacy per-pixel CPU unpack (BGR0/YUY2 targets)
     // instead of the GPU unpack path. Applied on the next connect.
     void setCpuUnpack(bool enabled);

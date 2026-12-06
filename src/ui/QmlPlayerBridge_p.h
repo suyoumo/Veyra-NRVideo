@@ -317,6 +317,9 @@ struct QmlPlayerBridge::Impl {
     // The window the engine presents into, and the last file the UI opened.
     HWND videoWindow = nullptr;
     std::wstring sourceLabel;
+    // 录制界面: Veyra's main window, handed over by attachMainWindow(). The
+    // recording of the interface captures it, never videoWindow.
+    QPointer<QWindow> mainWindow;
     int thumbnailGeneration = 0;
     // The live source kind and label ("" for a file), for the page headers.
     QString liveKind, liveLabel;
@@ -430,6 +433,7 @@ struct QmlPlayerBridge::Impl {
     uint64_t replaySaved = 0;      // its saved-clip counter already announced
     QVariantList microphones;      // recording endpoints, {id, label}
     QString microphoneNotice;      // the microphone failure last announced
+    std::chrono::steady_clock::time_point microphoneErrorSince{};  // the microphone has failed to open since
   // Custom: the display whose HDR curve is currently applied (see syncHdrDisplayProfile).
   QString hdrProfileDisplay;
   // Custom: the title whose curve is currently applied (see syncHdrTitleProfile).
@@ -1203,6 +1207,7 @@ struct QmlPlayerBridge::Impl {
     // revisions, so an unchanged snapshot costs one comparison per tick.
 
     // The chain the UI edits, kept in step with the facade's pending settings.
+    uint64_t fgAutoSession = 0;       // 已为哪个会话决定过档位
 };
 
 

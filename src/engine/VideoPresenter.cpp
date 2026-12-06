@@ -1,14 +1,33 @@
 #include "veyra/engine/VideoPresenter.h"
 #include "veyra/engine/DoviCurveAdapter.h" // custom: Dolby Vision level 1 -> curve
 #include "veyra/engine/PresentationGeometry.h"
+#include "veyra/engine/LatencyStats.h"
 #include "veyra/pipeline/EnhanceGraph.h"
 #include "veyra/gfx/D3D12DeviceContext.h"
 #include "veyra/gfx/CommandSlotRing.h"
 #include "veyra/sink/ImageExportSink.h"
 #include <cstdlib> // std::getenv (custom: Dolby Vision follow switch)
+#include <cstring>
 #include <array>
 #include <memory>
+#include <atomic>
 namespace veyra::engine {
+namespace {
+// Live latency chain (LatencyStats.h): published here so the presenter's
+// display-latency window and the engine loop share one TU.
+std::atomic<double> g_captureToPresentP50{0},g_captureToPresentP95{0};
+std::atomic<double> g_displayScanoutP50{0},g_displayScanoutP95{0};
+}
+void publishCaptureToPresent(double p50Ms,double p95Ms){
+    g_captureToPresentP50.store(p50Ms);g_captureToPresentP95.store(p95Ms);
+}
+double captureToPresentP50Ms(){return g_captureToPresentP50.load();}
+double captureToPresentP95Ms(){return g_captureToPresentP95.load();}
+void publishDisplayScanout(double p50Ms,double p95Ms){
+    g_displayScanoutP50.store(p50Ms);g_displayScanoutP95.store(p95Ms);
+}
+double displayScanoutP50Ms(){return g_displayScanoutP50.load();}
+double displayScanoutP95Ms(){return g_displayScanoutP95.load();}
 bool VideoPresenter::beginSourceInput(uint64_t stallUs){
     if(!reflexInputFrame_&&reflex_.active())reflexInputFrame_=reflex_.begin(stallUs);
     auto* xess=sink_.xess();if(!xess)return true;
@@ -46,6 +65,9 @@ bool VideoPresenter::ensureDoviTable(ID3D12Device* device){
 }
 
 namespace {
+// First descriptor slot of the overlay textures, after the output pool and the
+// four comparison references (see VideoPresenter::applyVideoOverlay).
+constexpr unsigned kOverlayFirst=pipeline::kOutputPoolSlots+8;
 bool xessLowLatencySleep(){
     wchar_t lowLatency[4]{};
     return !(GetEnvironmentVariableW(L"VEYRA_TEST_XESS_LOW_LATENCY",lowLatency,4)&&lowLatency[0]==L'0');
@@ -107,8 +129,11 @@ bool createPresentationPasses(gfx::D3D12DeviceContext& ctx,pipeline::EnhanceGrap
     std::vector<uint8_t> vs,ps;
     // The output pool contains both parities of every generated subframe.
     // Comparison references follow it, including VFG through 8X.
-    if(!pipeline::loadShaderBytes("PresentBlit_vs.dxil",vs)||!pipeline::loadShaderBytes("PresentBlit_ps.dxil",ps)||
-       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8,graph.outputFormat(),20,true))return false;
+    // PresentBlitOverlay adds the video overlay (VideoOverlay.h) and carries 2.2.4's
+    // Dolby Vision expansion table (b1 CBV): 28 constants (extras 16..19, overlay
+    // 20..27) and three extra heap slots, one SRV per rotating overlay texture.
+    if(!pipeline::loadShaderBytes("PresentBlitOverlay_vs.dxil",vs)||!pipeline::loadShaderBytes("PresentBlitOverlay_ps.dxil",ps)||
+       !opening.blit.create(ctx.device(),vs,ps,pipeline::kOutputPoolSlots+8+3,graph.outputFormat(),28,true,true))return false;
     if(!xess)return true;
     std::vector<uint8_t> cs;
     auto& motion=opening.motion;
@@ -131,8 +156,10 @@ bool VideoPresenter::ensureAdaptivePasses(gfx::D3D12DeviceContext& ctx,pipeline:
     if(adaptivePassesAttempted_)return bool(adaptiveBlit_);
     adaptivePassesAttempted_=true;
     std::vector<uint8_t> vs,ps,cs;
-    if(!pipeline::loadShaderBytes("PresentBlit_vs.dxil",vs)||
-       !pipeline::loadShaderBytes("PresentAdaptive_ps.dxil",ps)||
+    // The adaptive plan shares the overlay root signature, so its pixel shader
+    // must declare the overlay constants and t1 as well (PresentAdaptiveOverlay).
+    if(!pipeline::loadShaderBytes("PresentBlitOverlay_vs.dxil",vs)||
+       !pipeline::loadShaderBytes("PresentAdaptiveOverlay_ps.dxil",ps)||
        !pass_.createPipelineState(ctx.device(),vs,ps,graph.outputFormat(),adaptiveBlit_)){
         log::warn("present","adaptive ultrawide shader unavailable");
         return false;
@@ -202,7 +229,7 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
         HRESULT hr=ctx.device()->CreateCommandQueue(&desc,IID_PPV_ARGS(&presentationQueue_));
         if(SUCCEEDED(hr))veyra::log::info("present-priority",std::format("actualType={} actualPriority={}",
             unsigned(presentationQueue_->GetDesc().Type),presentationQueue_->GetDesc().Priority));
-        if(SUCCEEDED(hr))hr=ctx.device()->CreateFence(0,D3D12_FENCE_FLAG_NONE,IID_PPV_ARGS(&presentationFence_));
+        if(SUCCEEDED(hr))hr=ctx.device()->CreateFence(0,D3D12_FENCE_FLAG_SHARED,IID_PPV_ARGS(&presentationFence_));
         if(FAILED(hr)){veyra::log::error("present",std::format("application frame-generation presentation queue/fence hr=0x{:X}",unsigned(hr)));close();return false;}
         presentationEvent_=CreateEventW(nullptr,FALSE,FALSE,nullptr);
         if(!presentationEvent_||!presentationRing_.initialize(ctx.device(),presentationQueue_.Get(),presentationFence_.Get(),presentationEvent_,3,st)){close();return false;}
@@ -246,7 +273,11 @@ bool VideoPresenter::open(gfx::D3D12DeviceContext& ctx,HWND window,pipeline::Enh
     if(doviTableMapped_)std::memset(doviTableMapped_,0,size_t(kDoviTableSlotBytes)*kDoviTableSlots);
     doviTableSlot_=doviTableBound_=0;doviExpansionLive_=false;
     doviPlan_={};doviPreviousPlan_={};doviPlanTemporal_=false;
-
+    // A rebuilt graph brings a new descriptor heap: the overlay SRVs were written
+    // into the old one, so the cached textures must be recreated or the blit
+    // samples an empty slot and the HUD turns invisible (turning NR/AA off rebuilds
+    // the graph). The bridge sends the image again within 250 ms.
+    for(auto& t:overlayTextures_)t={};overlayNext_=0;overlayShown_={};overlayShownSlot_=-1;
     adaptiveBlit_.Reset();adaptiveMotionPass_={};adaptivePassesAttempted_=false;
     if(sink_.xess()){
         presentMotionPass_=std::move(opening.motion);
@@ -664,8 +695,19 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const float ditherFlag=(graph.hdrOutput()&&p7Frame)?512.0f:0.0f;   // 256 is the alpha round trip in 2.1.6
     const auto srcDesc=source->GetDesc();
     const auto bbDesc=bb->GetDesc();
-    const bool fastCopy1to1=!copyBeforePresent_&&!sink_.xess()&&!comparison&&
-        widthRatio==1.0f&&view.quarterTurns()==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
+    // Ours: the fast copy below replaces the PresentBlit blit with a plain
+    // CopyResource, and that blit is what composites the HUD overlay
+    // (VideoOverlay.h) and 2.2.4's Dolby Vision expansion. The copy is only
+    // equivalent while nothing is drawn: a shown overlay, or a pending update
+    // (a pending clear included), needs the blit.
+    bool overlayDrawn=false;
+    {
+        std::lock_guard lock(overlayMutex_);
+        const VideoOverlay& current=overlayVersion_!=overlayAppliedVersion_?overlayPending_:overlayShown_;
+        overlayDrawn=current.show&&!current.bgra.empty();
+    }
+    const bool fastCopy1to1=!overlayDrawn&&!doviExpansionActive&&!copyBeforePresent_&&!sink_.xess()&&!comparison&&frameStatsCorner_<0&&
+        widthRatio==1.0f&&view.quarterTurns()==0&&view.mode==0&&view.zoom==1.0f&&view.centerX==0.5f&&view.centerY==0.5f&&
         uint32_t(rc.right)==graph.workWidth()&&uint32_t(rc.bottom)==graph.workHeight()&&
         sink_.bufferWidth()==graph.workWidth()&&sink_.bufferHeight()==graph.workHeight()&&
         renderW==float(rc.right)&&renderH==float(rc.bottom)&&curveFlag==0.0f&&ditherFlag==0.0f&&!doviExpansionActive&&
@@ -673,8 +715,13 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     const auto bufferWidth=sink_.bufferWidth(),bufferHeight=sink_.bufferHeight();
     ID3D12DescriptorHeap* heaps[]={pass_.heap.Get()};
     float mainFlags=0.0f;
-    float dims[20]{};
+    // 28 constants: 2.2.4's extras at 16..19 and the PresentBlit HUD overlay at
+    // 20..27 (see PresentBlit.hlsl), so the hoisted array is sized for both.
+    float dims[kPresentBlitConstants]{};
     int overlayCorner=-1;
+    // Ours: hoisted like the two above. 2.2.3 wrapped the blit in the fast
+    // copy's else block, and the fence dating after the submit reads it outside.
+    int overlayBound=-1;
     bool probeIssued=false;
     if(fastCopy1to1){
         D3D12_RESOURCE_BARRIER copyBarriers[2]{};
@@ -781,6 +828,9 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
     dims[17]=doviExpansionActive?float(doviCeilingNits):0.0f;
     dims[18]=doviExpansionActive?1.0f:0.0f;
     dims[19]=0.0f;
+    // The overlay (VideoOverlay.h) goes up with the picture; its texture is read
+    // by this command list, so the slot is dated with the fence submitted below.
+    overlayBound=applyVideoOverlay(ctx,list,fence,graph,dims)?overlayShownSlot_:-1;
     if(traceDovi){
         // Gated trace: proves the per-frame curve reached the blit constants.
         // Throttled like the source-side dovi-probe so a long file stays small.
@@ -800,11 +850,12 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         // The counter advances outside the branch, so the periodic sample fires.
         ++doviFollowCount;
     }
-    list->SetGraphicsRoot32BitConstants(0,20,dims,0);
-    // Custom (2026-12-01): the expansion table is a root CBV at b1, so it is bound
-    // next to the constants rather than through the descriptor heap.
-    if(doviTable_)list->SetGraphicsRootConstantBufferView(2,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
+    list->SetGraphicsRoot32BitConstants(0,kPresentBlitConstants,dims,0);
+    // Custom (2026-12-01): the expansion table is a root CBV at b1. Ours keeps the
+    // overlay SRV table at t1 (root parameter 2), so the CBV is parameter 3.
+    if(doviTable_)list->SetGraphicsRootConstantBufferView(3,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
     list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
+    list->SetGraphicsRootDescriptorTable(2,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(kOverlayFirst+(overlayBound>=0?unsigned(overlayBound):0))*pass_.increment});
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);list->DrawInstanced(3,1,0,0);
     const bool observe=probeObserved_&&curveFlag!=0.0f;
     const bool sameScope=probeCurve_==hdrCurve&&probeIdentity_.epoch==identity.epoch&&probeIdentity_.settingsRevision==identity.settingsRevision;
@@ -830,12 +881,17 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
         state.transition(list,source,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         // Restore the present state for comparisons, subtitles and provider work.
         list->SetDescriptorHeaps(1,heaps);list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-        list->SetGraphicsRoot32BitConstants(0,20,dims,0);
+        list->SetGraphicsRoot32BitConstants(0,kPresentBlitConstants,dims,0);
+        if(doviTable_)list->SetGraphicsRootConstantBufferView(3,doviTable_->GetGPUVirtualAddress()+UINT64(doviTableBound_)*kDoviTableSlotBytes);
         list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(slot+(generated?2:0))*pass_.increment});
+        list->SetGraphicsRootDescriptorTable(2,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(kOverlayFirst+(overlayBound>=0?unsigned(overlayBound):0))*pass_.increment});
         probeCurve_=hdrCurve;probeIdentity_=identity;probeIssued=true;
     }
     if(comparison&&!generated&&referencesValid){
         auto* reference=baseReference?graph.baseReference(slot):graph.sourceReference(slot);
+        // 2.2.3: the reference may legitimately be absent and the SRV is bound
+        // once per resource (boundComparisonRefs_ cache) instead of every frame;
+        // ours: the blit root constants stay kPresentBlitConstants (24, overlay).
         if(reference){
             const unsigned refIndex=slot+(baseReference?2u:0u);
             if(boundComparisonRefs_[refIndex]!=reference){
@@ -844,7 +900,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 boundComparisonRefs_[refIndex]=reference;
             }
             D3D12_RESOURCE_BARRIER b{};b.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;b.Transition.pResource=reference;b.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;b.Transition.StateBefore=D3D12_RESOURCE_STATE_COMMON;b.Transition.StateAfter=D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;list->ResourceBarrier(1,&b);
-            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,20,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
+            dims[2]=samplingFlags+curveFlag+(graph.hdr10Output()?4:graph.hdrOutput()?0:1)+(graph.videoHdrActive()?8:0);list->SetGraphicsRoot32BitConstants(0,kPresentBlitConstants,dims,0);list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(pipeline::kOutputPoolSlots+refIndex)*pass_.increment});
             if(comparison==2)rect.right=LONG(std::clamp((rc.right*.5f+(std::clamp(split,0.0f,1.0f)-view.centerX)*renderW)*sink_.bufferWidth()/rc.right,0.0f,float(sink_.bufferWidth())));list->RSSetScissorRects(1,&rect);list->DrawInstanced(3,1,0,0);
             std::swap(b.Transition.StateBefore,b.Transition.StateAfter);list->ResourceBarrier(1,&b);
             if(veyra::log::verboseFrameLogs())veyra::log::info("comparison",std::format("real-frame source={} epoch={} revision={} reference={} mode={} split={} (same leased frame)",identity.sourceFrameId,identity.epoch,identity.settingsRevision,baseReference?"base":"input",comparison,split));
@@ -1008,9 +1064,10 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
                 auto uiDims=std::to_array(dims);uiDims[2]=mainFlags+256.f;
-                list->SetGraphicsRoot32BitConstants(0,20,uiDims.data(),0);
+                list->SetGraphicsRoot32BitConstants(0,kPresentBlitConstants,uiDims.data(),0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+4+slot)*pass_.increment});
+                list->SetGraphicsRootDescriptorTable(2,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+size_t(kOverlayFirst)*pass_.increment});
                 list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
                 list->DrawInstanced(3,1,0,0);
                 frameStats_.draw(list,uiRtv,bufferWidth,bufferHeight,overlayCorner);
@@ -1027,7 +1084,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
                 list->RSSetScissorRects(1,&all);
                 list->SetDescriptorHeaps(1,heaps);
                 list->SetGraphicsRootSignature(pass_.rootSig.Get());list->SetPipelineState(blitState);
-                list->SetGraphicsRoot32BitConstants(0,20,dims,0);
+                list->SetGraphicsRoot32BitConstants(0,kPresentBlitConstants,dims,0);
                 list->SetGraphicsRootDescriptorTable(1,{pass_.heap->GetGPUDescriptorHandleForHeapStart().ptr+
                     size_t(pipeline::kOutputPoolSlots+6+slot)*pass_.increment});
                 list->DrawInstanced(3,1,0,0);
@@ -1061,6 +1118,7 @@ bool VideoPresenter::presentImpl(gfx::D3D12DeviceContext& ctx,gfx::CommandSlotRi
 
     gpuTimer_.mark(list,diagnostics::GpuStage::Blit,true);gpuTimer_.resolve(list);
     if(!ring.submitAndSignal(commandSlot))return false;gpuTimer_.submitted(ring.lastSignaledValue());
+    if(overlayBound>=0)overlayTextures_[size_t(overlayBound)].fenceUsed=ring.lastSignaledValue();
     reflex_.blitEnd(reflexFrame);
     const bool observePresent=captureRecorded;
     if(captureRecorded){captureRecorded=false;capture_->submitted(fence,ring.lastSignaledValue());}
@@ -1117,6 +1175,10 @@ bool VideoPresenter::finishPresent(gfx::D3D12DeviceContext& ctx,gfx::CommandSlot
         // ADL reports FreeSync availability in this mode, without a scanout-active flag.
         const bool vrrActive = currentVrrActive();
         sink_.setVrrActive(vrrActive);
+        // takeDisplayLatency prefers the grid-free latch samples, which stay valid
+        // with VRR engaged. Publish only sane values and keep the previous one
+        // otherwise, so a statistics gap shows the last good figure instead of 0.
+        if(scanout.samples>0&&scanout.p50Ms>=0&&scanout.p50Ms<200)veyra::engine::publishDisplayScanout(scanout.p50Ms,scanout.p95Ms);
         if(scanout.samples||scanout.compositionMode>=0||scanout.scanoutDisplayed>0)veyra::log::info("display-latency",std::format("presentToScanoutP50Ms={:.3f} presentToScanoutP95Ms={:.3f} presentToScanoutMaxMs={:.3f} samples={} replacedAtLeast={} compositionMode={} refreshHz={:.3f} vrrCapable={} vrrActive={} displayedFps={:.2f} scanoutDrops={} scanoutRepeats={} (DXGI frame statistics: Present call to the vblank that showed it, VSync and Automatic DXGI presents; Automatic dates only frames named as shown; compositionMode 0 composed 1 overlay 2 none 3 failure -1 unknown; not a photon measurement)",scanout.p50Ms,scanout.p95Ms,scanout.maxMs,scanout.samples,scanout.replacedAtLeast,scanout.compositionMode,sink_.displayRefreshHz(),vrrCapable,vrrActive,displayedFps_,scanout.scanoutDrops,scanout.scanoutRepeats));
         const double sampleSeconds = scanoutSampleAt_.time_since_epoch().count() > 0
             ? std::chrono::duration<double>(presentEnd - scanoutSampleAt_).count() : 0;
@@ -1179,12 +1241,132 @@ void VideoPresenter::publishLiveCoverage(const HdrCurveSettings& curve,pipeline:
     // A real black frame has samples with zero events and is valid.
 }
 
+void VideoPresenter::setVideoOverlay(VideoOverlay overlay){
+    std::lock_guard lock(overlayMutex_);overlayPending_=std::move(overlay);++overlayVersion_;
+    // Ours: a prepared blit (2.2.3 prepareAhead) already carries the previous overlay,
+    // and preparedStillCurrent() does not look at the overlay version. Drop it, so
+    // the next present blits afresh instead of flipping one or two stale HUD frames.
+    // Called on the presenting thread only (EngineController::forwardVideoOverlay).
+    dropPrepared();
+}
+
+bool VideoPresenter::applyVideoOverlay(gfx::D3D12DeviceContext& ctx,ID3D12GraphicsCommandList* list,ID3D12Fence* fence,pipeline::EnhanceGraph& graph,float* dims){
+    dims[20]=0;dims[21]=0;dims[22]=0;dims[23]=0;
+    dims[24]=0;dims[25]=float(graph.hdr10Output()?2:graph.hdrOutput()?1:0);dims[26]=0;dims[27]=0;
+    // XeSS composes its own UI surfaces on the provider path; the overlay is the
+    // native blit's.
+    if(sink_.xess()||!list)return false;
+    VideoOverlay next;bool fresh=false;
+    {
+        std::lock_guard lock(overlayMutex_);
+        if(overlayVersion_!=overlayAppliedVersion_){next=overlayPending_;overlayAppliedVersion_=overlayVersion_;fresh=true;}
+    }
+    auto transition=[&](ID3D12Resource* resource,D3D12_RESOURCE_STATES before,D3D12_RESOURCE_STATES after){
+        D3D12_RESOURCE_BARRIER barrier{};barrier.Type=D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource=resource;barrier.Transition.Subresource=D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+        barrier.Transition.StateBefore=before;barrier.Transition.StateAfter=after;list->ResourceBarrier(1,&barrier);
+    };
+    if(fresh){
+        bool stored=false;
+        if(next.bgra.empty()){overlayShown_={};overlayShownSlot_=-1;stored=true;}
+        for(unsigned attempt=0;attempt<kOverlayTextures&&!stored;++attempt){
+            const unsigned index=(overlayNext_+attempt)%kOverlayTextures;auto& t=overlayTextures_[index];
+            // The GPU may still be reading this texture in the present that last
+            // bound it.
+            if(t.resource&&t.fenceUsed&&fence&&!pipeline::fenceComplete(fence,t.fenceUsed))continue;
+            if(!t.resource||t.width!=next.width||t.height!=next.height){
+                t={};
+                // Default-heap texture plus its own upload buffer, then
+                // CopyTextureRegion: the pattern the rest of the engine uses for
+                // uploads. A texture created straight on an upload heap failed here
+                // with hr=0x80070002 on this device.
+                D3D12_HEAP_PROPERTIES heap{};heap.Type=D3D12_HEAP_TYPE_DEFAULT;
+                D3D12_RESOURCE_DESC desc{};desc.Dimension=D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+                desc.Width=next.width;desc.Height=next.height;desc.DepthOrArraySize=1;desc.MipLevels=1;
+                desc.Format=DXGI_FORMAT_B8G8R8A8_UNORM;desc.SampleDesc.Count=1;
+                // Layout stays UNKNOWN: ROW_MAJOR is only legal on an upload-heap
+                // resource, and this is a default-heap texture (E_INVALIDARG
+                // otherwise; GetCopyableFootprints below handles the layout).
+                desc.Flags=D3D12_RESOURCE_FLAG_NONE;
+                Microsoft::WRL::ComPtr<ID3D12Resource> resource;
+                HRESULT hr=ctx.device()->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_NONE,&desc,D3D12_RESOURCE_STATE_COMMON,nullptr,IID_PPV_ARGS(&resource));
+                if(FAILED(hr)){
+                    veyra::log::error("present",std::format("video overlay texture {}x{} failed hr=0x{:X}",next.width,next.height,unsigned(hr)));
+                    break;
+                }
+                resource->SetName(L"Veyra video overlay");
+                D3D12_PLACED_SUBRESOURCE_FOOTPRINT placement{};UINT64 totalBytes=0;
+                ctx.device()->GetCopyableFootprints(&desc,0,1,0,&placement,nullptr,nullptr,&totalBytes);
+                D3D12_HEAP_PROPERTIES uploadHeap{};uploadHeap.Type=D3D12_HEAP_TYPE_UPLOAD;
+                D3D12_RESOURCE_DESC bufferDesc{};bufferDesc.Dimension=D3D12_RESOURCE_DIMENSION_BUFFER;
+                bufferDesc.Width=totalBytes;bufferDesc.Height=1;bufferDesc.DepthOrArraySize=1;bufferDesc.MipLevels=1;
+                bufferDesc.SampleDesc.Count=1;bufferDesc.Layout=D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+                Microsoft::WRL::ComPtr<ID3D12Resource> upload;
+                hr=ctx.device()->CreateCommittedResource(&uploadHeap,D3D12_HEAP_FLAG_NONE,&bufferDesc,D3D12_RESOURCE_STATE_GENERIC_READ,nullptr,IID_PPV_ARGS(&upload));
+                if(FAILED(hr)){
+                    veyra::log::error("present",std::format("video overlay upload buffer {}x{} failed hr=0x{:X}",next.width,next.height,unsigned(hr)));
+                    break;
+                }
+                upload->SetName(L"Veyra video overlay upload");
+                t.resource=std::move(resource);t.upload=std::move(upload);
+                t.width=next.width;t.height=next.height;t.rowPitch=placement.Footprint.RowPitch;
+                pipeline::makeSrv(ctx.device(),t.resource.Get(),DXGI_FORMAT_B8G8R8A8_UNORM,
+                    {pass_.heap->GetCPUDescriptorHandleForHeapStart().ptr+size_t(kOverlayFirst+index)*pass_.increment});
+            }
+            if(!next.bgra.empty()){
+                void* mapped=nullptr;
+                if(FAILED(t.upload->Map(0,nullptr,&mapped))){veyra::log::error("present","video overlay upload map failed");break;}
+                const size_t rowBytes=size_t(next.width)*4;
+                for(unsigned y=0;y<next.height;++y)
+                    std::memcpy(static_cast<uint8_t*>(mapped)+size_t(y)*t.rowPitch,next.bgra.data()+size_t(y)*rowBytes,rowBytes);
+                t.upload->Unmap(0,nullptr);
+                if(t.readState)transition(t.resource.Get(),D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE,D3D12_RESOURCE_STATE_COPY_DEST);
+                else transition(t.resource.Get(),D3D12_RESOURCE_STATE_COMMON,D3D12_RESOURCE_STATE_COPY_DEST);
+                D3D12_TEXTURE_COPY_LOCATION src{};src.pResource=t.upload.Get();src.Type=D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                src.PlacedFootprint.Footprint.Format=DXGI_FORMAT_B8G8R8A8_UNORM;
+                src.PlacedFootprint.Footprint.Width=next.width;src.PlacedFootprint.Footprint.Height=next.height;
+                src.PlacedFootprint.Footprint.Depth=1;src.PlacedFootprint.Footprint.RowPitch=t.rowPitch;
+                D3D12_TEXTURE_COPY_LOCATION dst{};dst.pResource=t.resource.Get();dst.Type=D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                list->CopyTextureRegion(&dst,0,0,0,&src,nullptr);
+                transition(t.resource.Get(),D3D12_RESOURCE_STATE_COPY_DEST,D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                t.readState=true;
+            }
+            overlayNext_=(index+1)%kOverlayTextures;overlayShown_=std::move(next);overlayShownSlot_=int(index);stored=true;
+        }
+        if(!stored&&!next.bgra.empty()){
+            // Every texture still in flight: keep the image for the next present.
+            std::lock_guard lock(overlayMutex_);overlayPending_=std::move(next);++overlayVersion_;
+        }
+    }
+    const bool drawn=overlayShownSlot_>=0&&overlayShown_.show&&!overlayShown_.bgra.empty();
+    if(drawn){
+        dims[20]=float(overlayShown_.x);dims[21]=float(overlayShown_.y);
+        dims[22]=float(overlayShown_.width);dims[23]=float(overlayShown_.height);
+        dims[24]=1;
+    }
+    // VEYRA_HUD_PROBE=1: one line per second describing what the blit saw.
+    static const bool hudProbe=GetEnvironmentVariableW(L"VEYRA_HUD_PROBE",nullptr,0)>0;
+    if(hudProbe){
+        static auto lastProbe=std::chrono::steady_clock::time_point{};
+        const auto nowProbe=std::chrono::steady_clock::now();
+        if(nowProbe-lastProbe>=std::chrono::seconds(1)){
+            lastProbe=nowProbe;
+            veyra::log::info("hud-probe",std::format("side=blit fresh={} version={} applied={} slot={} show={} img={}x{} rect={},{} {}x{} draw={} xess={}",
+                fresh?1:0,overlayVersion_,overlayAppliedVersion_,overlayShownSlot_,overlayShown_.show?1:0,
+                overlayShown_.width,overlayShown_.height,dims[20],dims[21],dims[22],dims[23],drawn?1:0,sink_.xess()?1:0));
+        }
+    }
+    return drawn;
+}
+
 void VideoPresenter::close(){
     prepared_.valid=false;
     regionCheckedAt_={};windowOccluded_=false;
     tearingDetector_.resetWindow();scanoutSampleAt_={};observedDisplayGeneration_=0;
     metadataSent_=false;metadataDirty_=false;lastMetadata_={};sourceMetadata_={};metadataAttempt_={};
     hdrPeakInfo_={};
+    {std::lock_guard lock(overlayMutex_);overlayPending_={};}
+    for(auto& t:overlayTextures_)t={};overlayNext_=0;overlayShown_={};overlayShownSlot_=-1;
     refreshMonitor_=nullptr;refreshHz_=0;vrr_={};refreshQueried_=false;vrrSync_=false;displayStateSerial_=0;vrrConfirmAt_.reset();
     displayCompositionMode_=-1;displayScanoutP95Ms_=-1;displayedFps_=-1.0;lastScanoutDrops_=0;lastScanoutRepeats_=0;
     

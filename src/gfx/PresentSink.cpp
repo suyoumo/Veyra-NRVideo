@@ -830,7 +830,15 @@ bool PresentSink::present(Status& status)
     if(!beforeOk){xessFailed_=true;status=Status::WindowFailure;return false;}
     // Vsync and Automatic Present(0,0) frames are shown at a vblank; a torn
     // frame has no single vblank to date it by.
-    const bool trackScanout=displayLatencyEnabled_&&!xess_&&!(flags&DXGI_PRESENT_ALLOW_TEARING);
+    // Ours: sample in every pacing mode. Under tearing the grid figure is
+    // meaningless, but sampleDisplayLatency also keeps a grid-free latch sample
+    // and takeDisplayLatency publishes that one there; without this the HUD
+    // read "-" whenever the interface ran in 自动. 2.2.3 moved the sample call
+    // after Present() so the synchronous DXGI statistics query never adds to
+    // the measured latency; the latch needs the present's own QPC from
+    // pendingPresents_, recorded there, so the post-Present call wins.
+    lastPresentTore_=(flags&DXGI_PRESENT_ALLOW_TEARING)!=0;
+    const bool trackScanout=displayLatencyEnabled_&&!xess_;
     LARGE_INTEGER presentQpc{};QueryPerformanceCounter(&presentQpc);
     const HRESULT hr = swapChain_->Present(syncInterval, flags);
     presentTiming_.callMs=split();presentTiming_.result=hr;
@@ -1029,6 +1037,13 @@ void PresentSink::sampleDisplayLatency(){
     // the statistics trailed by one (two) presents (2026-10-14).
     double newestQpc=0;
     for(const auto& pending:pendingPresents_)if(pending.qpc&&pending.id==stats.PresentCount)newestQpc=double(pending.qpc);
+    // Grid-free sample: the display consumed this present, and SyncQPCTime dates
+    // that scanout, so the difference needs no refresh-grid assumption. This is
+    // the only figure that stays meaningful with VRR engaged.
+    if(newestQpc){
+        const double latchMs=(double(stats.SyncQPCTime.QuadPart)-newestQpc)*1000.0/frequency;
+        if(latchMs>=0&&latchMs<1000&&latchLatencyMs_.size()<4096)latchLatencyMs_.push_back(latchMs);
+    }
     for(const auto& pending:pendingPresents_){
         if(!pending.qpc||pending.id>stats.PresentCount||(previous&&pending.id<=previous)||stats.PresentCount-pending.id>=pendingPresents_.size())continue;
         if(pending.replaceable&&pending.id!=stats.PresentCount)continue;
@@ -1084,6 +1099,14 @@ PresentSink::DisplayLatencySummary PresentSink::takeDisplayLatency(){
     scanoutDisplayed_=0;scanoutDrops_=0;scanoutRepeats_=0;
     if(hadScanout)scanoutFirstQpc_=scanoutLastQpc_;
     else{scanoutFirstQpc_=0;scanoutLastQpc_=0;}
+    // A torn present is not on the vblank grid, so the grid figure is wrong
+    // there; publish the grid-free latch instead. Without tearing, the grid
+    // figure is the better one and the latch only steps in when it is empty
+    // (VRR, or a stretch with no usable grid sample).
+    const bool useLatch=lastPresentTore_? !latchLatencyMs_.empty()
+                                        : (displayLatencyMs_.empty()&&!latchLatencyMs_.empty());
+    if(useLatch)displayLatencyMs_.swap(latchLatencyMs_);
+    else latchLatencyMs_.clear();
     auto& values=displayLatencyMs_;
     if(!values.empty()){
         std::sort(values.begin(),values.end());

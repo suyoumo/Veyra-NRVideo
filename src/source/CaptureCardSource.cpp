@@ -234,6 +234,12 @@ std::wstring deviceLeaseName(std::wstring path) {
     return key.empty() ? std::wstring{} : L"Local\\Veyra.Capture." + std::wstring(key.begin(), key.end());
 }
 
+// Latest capture-driver-age window for the interface (see the header).
+std::atomic<double> g_driverAgeP50{0},g_driverAgeP95{0};
+}
+double captureDriverAgeP50Ms(){return g_driverAgeP50.load();}
+double captureDriverAgeP95Ms(){return g_driverAgeP95.load();}
+namespace {
 // Legacy qedit interfaces are intentionally declared without obsolete qedit.h,
 // which conflicts with modern D3D headers. ABI follows Microsoft DirectShow.
 struct __declspec(uuid("0579154A-2B53-4994-B0D0-E773148EFF85")) ISampleGrabberCB: IUnknown {virtual HRESULT STDMETHODCALLTYPE SampleCB(double,IMediaSample*)=0;virtual HRESULT STDMETHODCALLTYPE BufferCB(double,BYTE*,long)=0;};
@@ -572,9 +578,43 @@ bool isGc573CaptureDevice(std::wstring_view path) {
 // picture (PictureCompare.h) and tags the frame with its picture number. About
 // 0.3 ms for 1440p NV12 plus a copy of each new picture, so only while a
 // content mode asks for it.
+//
+// Custom: the comparison reads every kPictureCompareRowStep-th row instead of
+// every row. The repeat-pair bypass (fgSkipRepeats), fixed 60->30, content
+// dedup and cadence repair all pay for this comparison on every frame, on the
+// capture callback thread, just to answer "same picture or not" - and because
+// that thread is serial, the cost lands on the frame's capture-to-present age
+// in full. Motion that changes a picture alters whole rows, so a sampled row
+// sees it. observe() and commit() both go through capturePicturePlanes(), so
+// the reference holds exactly the rows that get compared - the stride is
+// applied in one place and the two can never disagree. The band and outlier
+// rules are the upstream ones; the tolerance is proportional to the compared
+// bytes, so the per-million false-match rate is unchanged over 1/stride of the
+// components.
+//
+// Measured on 4K P010 (RTX 5070 Ti, GC573, two interleaved runs each):
+//   every row : 2.11 / 2.13 ms per sample, readAge 6.7-7.0 ms
+//   1 in 8    : 0.32 / 0.32 ms per sample, readAge 5.0-6.1 ms
+// fgInvalid stayed 0 and drops stayed at noise level in all four runs.
+constexpr unsigned kPictureCompareRowStep=8;
+// Custom: accumulated comparison time and sample count since the last read.
+// Written on the capture callback thread, read and reset by the per-second
+// capture-timing log, so the stride's real cost is visible instead of quoted.
+static std::atomic<double> g_pictureCompareMs{0.0};
+static std::atomic<unsigned> g_pictureCompareCount{0};
+static void notePictureCompareCost(double ms){
+    g_pictureCompareMs.store(g_pictureCompareMs.load(std::memory_order_relaxed)+ms,std::memory_order_relaxed);
+    g_pictureCompareCount.fetch_add(1,std::memory_order_relaxed);
+}
+double CaptureCardSource::takePictureCompareAvgMs(){
+    const unsigned n=g_pictureCompareCount.exchange(0,std::memory_order_relaxed);
+    const double ms=g_pictureCompareMs.exchange(0.0,std::memory_order_relaxed);
+    return n?ms/n:0.0;
+}
 static unsigned capturePicturePlanes(const CaptureMediaLayout& layout,const uint8_t* data,pipeline::PicturePlane (&planes)[3]){
-    planes[0]={data,layout.stride,layout.rowBytes,layout.height};unsigned count=1;
-    for(unsigned p=1;p<layout.planes&&p<3;++p)planes[count++]={data+(p==1?layout.chromaOffset:layout.secondChromaOffset),layout.chromaStride,layout.chromaRowBytes,layout.chromaRows()};
+    const unsigned step=kPictureCompareRowStep;
+    planes[0]={data,layout.stride*step,layout.rowBytes,(layout.height+step-1)/step};unsigned count=1;
+    for(unsigned p=1;p<layout.planes&&p<3;++p){const unsigned rows=layout.chromaRows();planes[count++]={data+(p==1?layout.chromaOffset:layout.secondChromaOffset),layout.chromaStride*step,layout.chromaRowBytes,(rows+step-1)/step};}
     return count;
 }
 // Returns true when the sample is a new picture whose copy into the reference
@@ -598,7 +638,11 @@ static bool compareCaptureSample(const CaptureMediaLayout& layout,const uint8_t*
     const unsigned band=v210?pipeline::PictureReference::bandFor(10,0)
         :words?pipeline::PictureReference::bandFor(p016?16:10,p016?0:6)
         :pipeline::PictureReference::kBand8;
+    // Custom: cost of the comparison itself, published for the per-second
+    // capture-timing line so the row stride can be measured, not assumed.
+    const auto compareStart=std::chrono::steady_clock::now();
     const auto r=reference.observe(planes,count,kind,band,true);
+    notePictureCompareCost(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-compareStart).count());
     info->pictureId=r.id;info->pictureRepeat=r.repeat;info->pictureOver=r.over;info->pictureMax8=r.max8;info->pictureValid=true;
     return r.commit;
 }
@@ -846,9 +890,21 @@ struct CaptureCardSource::Impl:ISampleGrabberCB {
         }
         driverAges.push_back(ms);
         if(driverAges.size()<600)return age;
-        std::sort(driverAges.begin(),driverAges.end());
-        log::info("capture-driver-age",std::format("frames={} p50Ms={:.1f} p95Ms={:.1f} minMs={:.1f} maxMs={:.1f} driverBuffers={} clock=host-monotonic",
-            driverAges.size(),driverAges[driverAges.size()/2],driverAges[driverAges.size()*95/100],driverAges.front(),driverAges.back(),driverBuffers));
+        auto sorted=driverAges;std::sort(sorted.begin(),sorted.end());
+        const double rawP50=sorted[sorted.size()/2],rawP95=sorted[std::min(sorted.size()-1,sorted.size()*95/100)];
+        const double minMs=sorted.front();
+        // The graph clock vs the driver's stream-time origin can drift by several
+        // ms after a reconnect or a display-mode change, shifting EVERY age by the
+        // same amount (measured 2026-11-16: p50 17.8/min 16.0 in one session,
+        // 22.8/21.0 in another, identical arrival cadence). Publish the
+        // anchor-free form instead: one frame plus the queue above the session's
+        // observed floor, so the number means the same thing every session.
+        const double periodMs=nominalDuration100ns>0?double(nominalDuration100ns)/10000.0:1000.0/60.0;
+        const double anchorFreeP50=periodMs+(rawP50-minMs),anchorFreeP95=periodMs+(rawP95-minMs);
+        g_driverAgeP50.store(anchorFreeP50);
+        g_driverAgeP95.store(anchorFreeP95);
+        log::info("capture-driver-age",std::format("frames={} p50Ms={:.1f} p95Ms={:.1f} minMs={:.1f} maxMs={:.1f} driverBuffers={} anchorFreeP50Ms={:.1f} anchorFreeP95Ms={:.1f} (driver timestamp -> our callback; includes one frame if the driver stamps the frame start; anchorFree subtracts the per-session clock offset)",
+            sorted.size(),rawP50,rawP95,minMs,sorted.back(),driverBuffers,anchorFreeP50,anchorFreeP95));
         driverAges.clear();
         return age;
     }

@@ -44,7 +44,12 @@ int wmain(int argc,wchar_t** argv){
         settings.nr=effects==L"on"||effects==L"nr";
         settings.sr=effects==L"on"||effects==L"sr";
         settings.nrTemporal=GetEnvironmentVariableW(L"VEYRA_TEST_NR_TEMPORAL",nullptr,0)>0;
+        // Repeat-pair bypass (EnhancementSettings::fgSkipRepeats) for A/B runs on a
+        // recorded 30 fps source in a 60 Hz container.
+        {wchar_t skip[8]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_FG_SKIP_REPEATS",skip,8))settings.fgSkipRepeats=_wtoi(skip)>0;}
+        {wchar_t v[8]{};if(GetEnvironmentVariableW(L"VEYRA_TEST_FG_LOW_LATENCY",v,8))settings.fgLowLatencyPresent=_wtoi(v)>0;}
         veyra::log::info("test",std::string("NR temporal=")+(settings.nrTemporal?"on":"off"));
+        veyra::log::info("test",std::string("FG skip repeats=")+(settings.fgSkipRepeats?"on":"off")+" lowLatencyPresent="+(settings.fgLowLatencyPresent?"on":"off"));
         if(liveProfile){settings.flow=FlowQuality::Performance;settings.videoSrQuality=0;settings.srTarget=veyra::pipeline::SrTarget::Uhd4K;}
         if(nr900Profile)settings.nrPolicy=veyra::pipeline::NrSizePolicy::P900;
         if(nr720Profile)settings.nrPolicy=veyra::pipeline::NrSizePolicy::P720;

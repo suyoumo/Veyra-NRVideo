@@ -951,6 +951,9 @@ void QmlPlayerBridge::showFormatBadge(const engine::PlayerSnapshot& s) {
     if (!impl_->videoWindow) return;
     impl_->formatBadgeSession = s.sessionId;
     impl_->formatBadgeLabel = s.sourceHdrLabel;
+    // 视频直出: same reason as the subtitle overlay - a layered child window keeps
+    // the video from being scanned out directly.
+    if (impl_->prefBool("directPresent", false)) return;
     if (!impl_->formatBadge) {
         impl_->formatBadge = std::make_unique<media::FormatBadgeWindow>();
         if (!impl_->formatBadge->create(impl_->videoWindow)) {

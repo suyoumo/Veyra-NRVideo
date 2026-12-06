@@ -391,25 +391,26 @@ struct GraphicsPass {
     UINT increment = 0;
 
     // `constantCount` is the number of 32-bit root constants the pass declares at b0.
-    // PresentBlit declares 16 including the optional HDR curve; callers write
-    // all 16, including neutral values when the curve flag is off.
-    //
-    // `doviTable` adds a third root parameter: a single CBV root descriptor at b1.
-    // It carries the Dolby Vision per-pixel expansion table (custom, 完整 B). A root
-    // descriptor rather than a heap slot because the table is one tiny buffer the
-    // presenter rewrites every frame, and this pass's heap is already laid out
-    // slot-for-slot across the output pool. Callers that do not opt in get exactly
-    // the previous two-parameter signature, so their PSOs and signatures are
+    // PresentBlit declares 28 including the optional HDR curve, 2.2.4's Dolby
+    // Vision extras and the video overlay. `overlaySrv` adds a second
+    // one-descriptor table at t1 (pixel stage) for the overlay image;
+    // `doviTable` adds a CBV at b1 for the expansion table. A pass that leaves
+    // both off keeps its two-parameter signature, so its PSO and signature are
     // unchanged.
     bool create(ID3D12Device* device, const std::vector<uint8_t>& vs,
                 const std::vector<uint8_t>& ps, UINT heapSlots, DXGI_FORMAT outputFormat=DXGI_FORMAT_R8G8B8A8_UNORM,
-                UINT constantCount=16, bool doviTable=false)
+                UINT constantCount=16, bool overlaySrv=false, bool doviTable=false)
     {
         if(constantCount==0||constantCount>62)return false;
         D3D12_DESCRIPTOR_RANGE1 srvRange{};
         srvRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
         srvRange.NumDescriptors = 1;
         srvRange.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE;
+        D3D12_DESCRIPTOR_RANGE1 overlayRange{};
+        overlayRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        overlayRange.NumDescriptors = 1;
+        overlayRange.BaseShaderRegister = 1;
+        overlayRange.Flags = D3D12_DESCRIPTOR_RANGE_FLAG_DESCRIPTORS_VOLATILE;
         D3D12_STATIC_SAMPLER_DESC sampler{};
         sampler.Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
         sampler.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -418,7 +419,7 @@ struct GraphicsPass {
         sampler.ComparisonFunc = D3D12_COMPARISON_FUNC_NEVER;
         sampler.ShaderRegister = 0;
         sampler.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-        D3D12_ROOT_PARAMETER1 rp[3]{};
+        D3D12_ROOT_PARAMETER1 rp[4]{};
         rp[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         rp[0].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
         rp[0].Constants.ShaderRegister = 0;
@@ -427,17 +428,24 @@ struct GraphicsPass {
         rp[1].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
         rp[1].DescriptorTable.NumDescriptorRanges = 1;
         rp[1].DescriptorTable.pDescriptorRanges = &srvRange;
-        UINT parameterCount = 2;
-        if (doviTable) {
-            rp[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+        UINT parameters=2;
+        if(overlaySrv){
+            rp[2].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
             rp[2].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
-            rp[2].Descriptor.ShaderRegister = 1;
-            rp[2].Descriptor.RegisterSpace = 0;
-            parameterCount = 3;
+            rp[2].DescriptorTable.NumDescriptorRanges = 1;
+            rp[2].DescriptorTable.pDescriptorRanges = &overlayRange;
+            parameters=3;
+        }
+        if(doviTable){
+            rp[parameters].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            rp[parameters].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+            rp[parameters].Descriptor.ShaderRegister = 1;
+            rp[parameters].Descriptor.RegisterSpace = 0;
+            parameters++;
         }
         D3D12_VERSIONED_ROOT_SIGNATURE_DESC rd{};
         rd.Version = D3D_ROOT_SIGNATURE_VERSION_1_1;
-        rd.Desc_1_1.NumParameters = parameterCount;
+        rd.Desc_1_1.NumParameters = parameters;
         rd.Desc_1_1.pParameters = rp;
         rd.Desc_1_1.NumStaticSamplers = 1;
         rd.Desc_1_1.pStaticSamplers = &sampler;

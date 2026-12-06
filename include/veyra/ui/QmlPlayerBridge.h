@@ -59,6 +59,8 @@ class QmlPlayerBridge : public QObject {
     // is the submit rate below (with its 1% low).
     // Automatic FG and Dolby Vision: automatic frame-generation multiplier and
     // the Dolby Vision follow / P7 composite switches.
+    Q_PROPERTY(bool fgAutoMultiplierEnabled READ fgAutoMultiplier WRITE setFgAutoMultiplier NOTIFY settingsChanged)
+    Q_PROPERTY(bool fgAutoMultiplierAvailable READ fgAutoMultiplierAvailable NOTIFY settingsChanged)
     Q_PROPERTY(bool doviFollow READ doviFollow WRITE setDoviFollow NOTIFY settingsChanged)
     Q_PROPERTY(bool doviP7Compose READ doviP7Compose WRITE setDoviP7Compose NOTIFY settingsChanged)
     Q_PROPERTY(bool doviFollowAverage READ doviFollowAverage WRITE setDoviFollowAverage NOTIFY settingsChanged)
@@ -204,6 +206,24 @@ class QmlPlayerBridge : public QObject {
     // one, and a one-line state (active with its latency, missing runtime, or why it fell back).
     Q_PROPERTY(bool captureMagewellDevice READ captureMagewellDevice NOTIFY captureChanged)
     Q_PROPERTY(QString captureMagewellStatus READ captureMagewellStatus NOTIFY mediaStateChanged)
+    // 采集卡自身延迟（驱动帧时间戳 → 回调）。和日志 capture-driver-age 同一组数字；
+    // 未测够 600 帧前为 0。界面用它显示「采集延迟」一行。
+    // Ours: these ten ride telemetryChanged, not snapshotChanged. 2.2.3 emits
+    // snapshotChanged only when something structural changed, which during a
+    // steady session is never; a latency readout on it would freeze on screen.
+    Q_PROPERTY(double captureDriverAgeP50Ms READ captureDriverAgeP50Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double captureDriverAgeP95Ms READ captureDriverAgeP95Ms NOTIFY telemetryChanged)
+    // 延迟链其余两段（LatencyStats.h）：采集回调→Present、Present→上屏。
+    Q_PROPERTY(double captureToPresentP50Ms READ captureToPresentP50Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double captureToPresentP95Ms READ captureToPresentP95Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double displayScanoutP50Ms READ displayScanoutP50Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double displayScanoutP95Ms READ displayScanoutP95Ms NOTIFY telemetryChanged)
+    // PresentMon 的真实上屏延迟（ETW）：VRR 下唯一可信的口径。PresentMon.exe
+    // 存在时才有效；presentMonKnown=false 时界面回落到内部读数。
+    Q_PROPERTY(bool presentMonKnown READ presentMonKnown NOTIFY telemetryChanged)
+    Q_PROPERTY(double presentMonP50Ms READ presentMonP50Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double presentMonP95Ms READ presentMonP95Ms NOTIFY telemetryChanged)
+    Q_PROPERTY(double presentMonBetweenMs READ presentMonBetweenMs NOTIFY telemetryChanged)
 
     // --- screen-capture dialog ---------------------------------------------
     Q_PROPERTY(QVariantList screenTargets READ screenTargets NOTIFY captureChanged)
@@ -290,6 +310,13 @@ class QmlPlayerBridge : public QObject {
     Q_PROPERTY(int recordingFpsLimit READ recordingFpsLimit NOTIFY preferencesChanged)
     Q_PROPERTY(bool recordingHevc READ recordingHevc NOTIFY preferencesChanged)
     Q_PROPERTY(bool recordingAudio READ recordingAudio NOTIFY preferencesChanged)
+    // 录制界面: Veyra's window (picture plus panels) instead of the clean picture.
+    Q_PROPERTY(bool recordingUi READ recordingUi NOTIFY preferencesChanged)
+    // 全屏录制: record the screen and the system sound without a Veyra source.
+    Q_PROPERTY(bool recordingFullscreen READ recordingFullscreen NOTIFY preferencesChanged)
+    // 区域录制: one dragged rectangle of the screen instead of all of it.
+    Q_PROPERTY(bool recordingRegion READ recordingRegion NOTIFY preferencesChanged)
+    Q_PROPERTY(int recordRegionW READ recordRegionW NOTIFY preferencesChanged)
     // Microphone (#101): mixed into the recorded sound, or on a track of its own.
     Q_PROPERTY(bool recordingMicrophone READ recordingMicrophone NOTIFY preferencesChanged)
     Q_PROPERTY(QString recordingMicrophoneId READ recordingMicrophoneId NOTIFY preferencesChanged)
@@ -562,8 +589,18 @@ class QmlPlayerBridge : public QObject {
     // fgAdaptive, pacingRepair and hudLock, global controls kept in shell preferences.
     Q_PROPERTY(bool fgAdaptive READ fgAdaptive WRITE setFgAdaptive NOTIFY settingsChanged)
     Q_PROPERTY(bool pacingRepair READ pacingRepair WRITE setPacingRepair NOTIFY settingsChanged)
+    // 低延迟上屏 (EnhancementSettings::fgLowLatencyPresent): live capture FG phase at the
+    // median readiness of the generated frames; same multiplier and output rate.
+    Q_PROPERTY(bool fgLowLatencyPresent READ fgLowLatencyPresent WRITE setFgLowLatencyPresent NOTIFY settingsChanged)
+    // 重复帧不插帧 (EnhancementSettings::fgSkipRepeats): a captured sample the source
+    // repeated (30 fps content in a 60 Hz transport) is not interpolated; the real frame
+    // is presented. The capture callback compares pictures while this is on.
+    Q_PROPERTY(bool fgSkipRepeats READ fgSkipRepeats WRITE setFgSkipRepeats NOTIFY settingsChanged)
     Q_PROPERTY(bool hudAllEffects READ hudAllEffects WRITE setHudAllEffects NOTIFY settingsChanged)
     Q_PROPERTY(bool hudLock READ hudLock WRITE setHudLock NOTIFY settingsChanged)
+    // 视频直出: the native video window becomes a separate top-level window so the
+    // display can scan it out directly instead of compositing a child window.
+    Q_PROPERTY(bool directPresent READ directPresent WRITE setDirectPresent NOTIFY settingsChanged)
     Q_PROPERTY(int hudProtect READ hudProtect WRITE setHudProtect NOTIFY settingsChanged)
     Q_PROPERTY(bool subtitleHold READ subtitleHold WRITE setSubtitleHold NOTIFY settingsChanged)
     Q_PROPERTY(bool dynamicHud READ dynamicHud WRITE setDynamicHud NOTIFY settingsChanged)
@@ -763,6 +800,10 @@ class QmlPlayerBridge : public QObject {
 public:
     QObject* playlist() const;
     Q_INVOKABLE void showPlaylist();
+    // 视频直出: redraws the frame-rate HUD bitmap the present blit draws over the
+    // picture (hudCorner/hudScale/hudItems/hudOffsetY). Called by hudOverlayTimer.
+    void refreshHudOverlay();
+    bool hudOverlayShown_ = false;
     Q_INVOKABLE bool playAdjacentTrack(int delta);
     Q_INVOKABLE void addPlaylistFilesDialog();
     Q_INVOKABLE void addPlaylistFolderDialog();
@@ -877,6 +918,16 @@ public:
     bool captureForceSdr() const;
     bool captureMagewellDevice() const;
     QString captureMagewellStatus() const;
+    double captureDriverAgeP50Ms() const;
+    double captureDriverAgeP95Ms() const;
+    double captureToPresentP50Ms() const;
+    double captureToPresentP95Ms() const;
+    double displayScanoutP50Ms() const;
+    double displayScanoutP95Ms() const;
+    bool presentMonKnown() const;
+    double presentMonP50Ms() const;
+    double presentMonP95Ms() const;
+    double presentMonBetweenMs() const;
     void setCaptureForceSdr(bool value);
     bool captureFlipVertical() const;
     void setCaptureFlipVertical(bool value);
@@ -999,6 +1050,10 @@ public:
     Q_INVOKABLE void ps5Pair(const QString& pin);
     Q_INVOKABLE bool ps5Connect();
     Q_INVOKABLE void ps5Wake();
+    // 模拟 PS 键: inject a synthetic button press into the controller-only Remote
+    // Play session (短按 ~120 ms, 长按 ~1200 ms). `bit` is a ControllerState bit
+    // (15 = PS, 0 = cross); needs an awake console, no physical pad.
+    Q_INVOKABLE void ps5PressPs(int holdMs, int bit = 15);
     Q_INVOKABLE void ps5Forget();
     Q_INVOKABLE void ps5OpenAccountChecker();
     QVariantMap ps5LoginPrompt() const;
@@ -1381,10 +1436,16 @@ public:
     void setFgAdaptive(bool value);
     bool pacingRepair() const;
     void setPacingRepair(bool value);
+    bool fgLowLatencyPresent() const;
+    void setFgLowLatencyPresent(bool value);
+    bool fgSkipRepeats() const;
+    void setFgSkipRepeats(bool value);
     bool hudAllEffects() const;
     void setHudAllEffects(bool value);
     bool hudLock() const;
     void setHudLock(bool value);
+    bool directPresent() const;
+    void setDirectPresent(bool value);
     int hudProtect() const;
     void setHudProtect(int value);
     bool subtitleHold() const;
@@ -1620,6 +1681,11 @@ public:
     // into it and Qt never touches its swapchain.
     void attachVideoWindow(qulonglong nativeHandle);
 
+    // 录制界面: the native handle of Veyra's main window, the one
+    // WindowCaptureFeeder captures. Handed over once the QML window exists;
+    // until then such a recording is refused (录制界面需要 Veyra 的主窗口).
+    void attachMainWindow(qulonglong nativeHandle);
+
     // Run immediately before the engine opens a source. The presenter reads the
     // host window's client size once, when it initialises, and builds the
     // swapchain from it; a window that is still 0x0 at that moment yields a 1x1
@@ -1647,6 +1713,7 @@ public:
     Q_INVOKABLE void openScreenCaptureDialog();
     Q_INVOKABLE void openAudioDialog();
     Q_INVOKABLE void openSubtitleDialog();
+    Q_INVOKABLE void openHudDialog();
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void setPaused(bool pause);
     Q_INVOKABLE void stopPlayback();
@@ -1680,6 +1747,9 @@ public:
     void pollVirtualCamera();
     Q_INVOKABLE bool stopRecording(const QString& source = QString());
     Q_INVOKABLE void toggleRecording(const QString& source = QString());
+    // 区域录制: the overlay hands the dragged rectangle back in monitor pixels,
+    // then the take starts with it.
+    Q_INVOKABLE void setRecordRegion(int x,int y,int w,int h);
     Q_INVOKABLE void chooseRecordingDirectory();
     Q_INVOKABLE void openRecordingDirectory();
     // Writes what the replay buffer holds now (source as for recording).
@@ -1698,6 +1768,10 @@ public:
     int recordingFpsLimit() const;
     bool recordingHevc() const;
     bool recordingAudio() const;
+    bool recordingUi() const;
+    bool recordingFullscreen() const;
+    bool recordingRegion() const;
+    int recordRegionW() const;
     bool recordingMicrophone() const;
     QString recordingMicrophoneId() const;
     bool recordingMicrophoneTrack() const;
@@ -1768,6 +1842,13 @@ public:
 
     void showFormatBadge(const engine::PlayerSnapshot& snapshot);
 
+    void maybeApplyFgAutoMultiplier();
+
+    void setFgAutoMultiplier(bool value);
+    bool fgAutoMultiplierAvailable() const;
+    bool fgAutoMultiplier() const;
+
+    void applyFgMultiplier(int multiplier);
 
     bool doviFollow() const;
     void setDoviFollow(bool on);
@@ -1797,6 +1878,9 @@ signals:
     void preferencesChanged();
     void launchAtLoginChanged();
     void recordingChanged();
+    // 区域录制: the interface shows its selection overlay, then calls
+    // setRecordRegion() and startRecording() again.
+    void requestRegionSelection();
     void localCaptureControlChanged();
     void virtualCameraChanged();
     void replayChanged();

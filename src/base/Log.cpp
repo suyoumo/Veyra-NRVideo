@@ -144,6 +144,17 @@ bool Logger::rotateLocked(const char* reason)
     const bool moved=MoveFileExW(path_.c_str(),oldLogPath(current).c_str(),MOVEFILE_REPLACE_EXISTING)!=FALSE;
     const DWORD error=moved?0:GetLastError();
     file_=_wfsopen(path_.c_str(),L"ab",_SH_DENYWR);
+    if(file_==nullptr){
+        // A reader that opened the log without write sharing refuses this open. The
+        // field case (2026-11-27) was a 64 MB log that stopped dead here and then
+        // dropped every later line because file_ stayed null: retry briefly, then
+        // fall back to a share-all open so the trail is not lost.
+        for(int attempt=0;attempt<6&&file_==nullptr;++attempt){
+            Sleep(50);
+            file_=_wfsopen(path_.c_str(),L"ab",_SH_DENYWR);
+        }
+        if(file_==nullptr)file_=_wfsopen(path_.c_str(),L"ab",_SH_DENYNO);
+    }
     if(file_==nullptr)return false;
     std::setvbuf(file_,nullptr,_IOFBF,64*1024);
     std::error_code ec;const auto size=std::filesystem::file_size(current,ec);
@@ -240,6 +251,23 @@ void Logger::writeSink(LogLevel level,const std::string& line)
     if (consoleEnabled_) {
         std::fprintf(stdout, "%s\n", line.c_str());
         std::fflush(stdout);
+    }
+    if (file_ == nullptr && !path_.empty()) {
+        // The handle can be lost when a rotation could not reopen the file. Without
+        // this, every later line is dropped for the rest of the session (field
+        // 2026-11-27: logging stopped dead at 64 MB). Reopen at most once a second.
+        const auto tick = GetTickCount64();
+        if (tick - lastReopenTick_ >= 1000) {
+            lastReopenTick_ = tick;
+            file_ = _wfsopen(path_.c_str(), L"ab", _SH_DENYNO);
+            if (file_ != nullptr) {
+                std::setvbuf(file_, nullptr, _IOFBF, 64 * 1024);
+                std::error_code ec;
+                const auto size = std::filesystem::file_size(path_, ec);
+                fileBytes_ = ec ? 0 : size;
+                nextRotation_ = rotateWhileRunning_;
+            }
+        }
     }
     if (file_ != nullptr) {
         std::fprintf(file_, "%s\n", line.c_str());

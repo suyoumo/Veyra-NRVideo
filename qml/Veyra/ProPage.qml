@@ -501,6 +501,57 @@ VPage {
                 Accessible.name: screenshotButton.tip
                 onClicked: veyra.takeScreenshot()
             }
+            // 录制模式: 纯画面 records the processed picture alone; 含界面 the
+            // window as it is; 全屏 records the screen with the system sound and
+            // needs no Veyra source (a PC game played on its own).
+            VSeg {
+                objectName: "pro-record-mode"
+                Layout.alignment: Qt.AlignVCenter
+                options: [{ id: "clean", label: qsTr("纯画面") }, { id: "ui", label: qsTr("含界面") }, { id: "full", label: qsTr("全屏") }, { id: "region", label: qsTr("区域") }]
+                current: veyra.recordingRegion ? "region"
+                       : (veyra.recordingFullscreen ? "full" : (veyra.recordingUi ? "ui" : "clean"))
+                onPicked: id => {
+                    veyra.setPreference("recordRegion", id === "region")
+                    veyra.setPreference("recordFullscreen", id === "full")
+                    veyra.setPreference("recordUi", id !== "clean")
+                    // A fresh region choice: ask for the rectangle again on the
+                    // next take.
+                    if (id === "region") veyra.setPreference("recordRegionW", 0)
+                }
+            }
+            // 麦克风增强: voice strength right next to 录制 - one click cycles
+            // 关 → 弱 → 中 → 强, so tuning the microphone never needs the settings
+            // page. Only shown while the microphone is armed.
+            VButton {
+                objectName: "pro-mic-boost"
+                visible: veyra.recordingMicrophone
+                ghost: true
+                text: qsTr("增强 ") + [qsTr("关"), qsTr("弱"), qsTr("中"), qsTr("强")][Math.max(0, Math.min(3, Number(veyra.preferences.recordMicBoost || 0)))]
+                onClicked: veyra.setPreference("recordMicBoost", (Math.max(0, Math.min(3, Number(veyra.preferences.recordMicBoost || 0))) + 1) % 4)
+            }
+            // PS5 唤醒: one click sends the same rest-mode wakeup the PS5 dialog's
+            // 唤醒 button does (chiaki wakeup packet), so the console can be started
+            // without walking to it. The picture appears on the capture channel a
+            // few seconds later; the console still asks for a PS press on the pad
+            // once it is awake.
+            VButton {
+                objectName: "pro-ps5-wake"
+                visible: veyra.ps5.profile.length > 0
+                ghost: true
+                text: veyra.ps5.busy ? qsTr("唤醒中…") : qsTr("PS5 唤醒")
+                onClicked: veyra.ps5Wake()
+            }
+            // 确认 (Cross): the button that actually gets past the PS5's
+            // "press the PS button" screen over Remote Play - the console ignores
+            // a synthetic PS press, but Cross selects the user (measured
+            // 2026-11-28). 200 ms is a normal tap.
+            VButton {
+                objectName: "pro-ps5-confirm"
+                visible: veyra.ps5.profile.length > 0
+                ghost: true
+                text: qsTr("确认 ⨯")
+                onClicked: veyra.ps5PressPs(200, 0)
+            }
             // Recording: the red dot pulses while the file is open, and a
             // three second countdown runs before the engine is asked to open
             // it. The countdown is an interface animation; the file itself is
@@ -566,12 +617,17 @@ VPage {
                     id: recordMouse
                     objectName: "pro-record-mouse"
                     anchors.fill: parent
-                    enabled: veyra.hasSource && !recordControl.saving
+                    // 全屏/区域录制 records without a Veyra source.
+                    enabled: (veyra.hasSource || veyra.recordingFullscreen || veyra.recordingRegion)
+                             && !recordControl.saving
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         if (veyra.recording) { veyra.stopRecording("pro-button"); recordControl.countdown = 0; recordTick.stop(); return }
                         if (recordControl.countdown > 0) { recordControl.countdown = 0; recordTick.stop(); return }
+                        // 区域 without a rectangle yet: the overlay is the next
+                        // step, so skip the countdown and ask for it right away.
+                        if (veyra.recordingRegion && veyra.recordRegionW <= 0) { veyra.startRecording("pro-button"); return }
                         recordControl.countdown = 3
                         recordTick.restart()
                     }
@@ -591,7 +647,7 @@ VPage {
                     interval: 1000
                     repeat: true
                     onTriggered: {
-                        if (!veyra.hasSource) { recordControl.countdown = 0; stop(); return }
+                        if (!veyra.hasSource && !veyra.recordingFullscreen && !veyra.recordingRegion) { recordControl.countdown = 0; stop(); return }
                         recordControl.countdown -= 1
                         recordPop.restart()
                         if (recordControl.countdown <= 0) {
@@ -705,7 +761,11 @@ VPage {
     // These are available before the first layout pass when a source is opened.
     readonly property bool metersCollapsed: !root.onboardingActive && !!veyra.preferences.proMetersCollapsed
     readonly property real videoColumnWidth: Math.max(1, root.width - root.inspectorWidth - 14 * 2 - 10)
-    readonly property real expandedMetersHeight: Math.max(176, stageGrid.implicitHeight + 66)
+    // 2.2.4 splits the meters height into expanded/compact states. The natural
+    // height still moves the native picture window, so it is rounded up to 8px:
+    // font-metric rounding of a headline that switches between a number and
+    // 未测 would otherwise resize the picture by ~2px while a capture plays.
+    readonly property real expandedMetersHeight: Math.ceil(Math.max(176, stageGrid.implicitHeight + 66) / 8) * 8
     readonly property real compactMetersHeight: 56
     readonly property real metersGap: 12
     readonly property real metersHeight: metersCollapsed ? compactMetersHeight : expandedMetersHeight
@@ -2701,6 +2761,113 @@ VPage {
                                         return hit ? hit.label : options[0].label
                                     }
                                     onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                                }
+                            }
+                            VRow {
+                                label: qsTr("AMD VFG 渲染分辨率")
+                                visible: veyra.fgBackendName === "amdvfg"
+                                hint: qsTr("调节 DirectML 内部光流短边（原生支持，无需修改二进制）：540p 为原画质默认；480p/384p 可显著降低显卡负载")
+                                VSelect {
+                                    objectName: "list-amd-vfg-flow-resolution"
+                                    options: [
+                                        {id:"540", label:qsTr("540p（默认）")},
+                                        {id:"480", label:qsTr("480p（节能推荐）")},
+                                        {id:"448", label:qsTr("448p（省显卡）")},
+                                        {id:"416", label:qsTr("416p（轻载）")},
+                                        {id:"384", label:qsTr("384p（极速）")}
+                                    ]
+                                    value: {
+                                        const cur = String(veyra.vfgHighFlowResolution)
+                                        const hit = options.find(o => o.id === cur)
+                                        return hit ? hit.label : options[0].label
+                                    }
+                                    onPicked: id => veyra.vfgHighFlowResolution = Number(id)
+                                }
+                            }
+                            VRow {
+                                label: qsTr("VFG 自动调控")
+                                visible: veyra.fgBackendName === "vfg"
+                                enabled: veyra.vfgQuality !== 0 && veyra.fgMultiplier === 2
+                                opacity: enabled ? 1 : 0.5
+                                hint: qsTr("实时采集 2X 时，当前档来不及赶上屏幕刷新，这一对帧就改用下一档，不丢帧也不加延迟。多占约 2 GB 显存，显存不够时不生效")
+                                VSwitch {
+                                    objectName: "list-vfg-auto-regulate"
+                                    checked: veyra.vfgAutoRegulate
+                                    onToggled: checked => veyra.vfgAutoRegulate = checked
+                                }
+                            }
+                            VRow {
+                                label: qsTr("低延迟上屏")
+                                visible: veyra.fgBackendName !== "xess"
+                                hint: qsTr("补帧画面按「一半的生成帧刚好来得及」来排期，而不是等 95% 都来得及；倍率和输出帧率不变，偶尔来不及的那一帧跳过、由下一张真实帧接上，整体画面更贴近采集 · 默认关闭")
+                                VSwitch {
+                                    objectName: "list-fg-low-latency-present"
+                                    checked: veyra.fgLowLatencyPresent
+                                    onToggled: checked => veyra.fgLowLatencyPresent = checked
+                                }
+                            }
+                            VRow {
+                                label: qsTr("重复帧不插帧")
+                                visible: veyra.fgBackendName !== "xess"
+                                hint: qsTr("源画面重复上一张时（例如 30 帧游戏经 60Hz 输出，约一半是重复帧）不跑补帧模型。省的是 GPU，但被跳过的那一对不填上屏槽位，上屏帧率会跟着下降（30 帧内容 2X 时约 120 → 90），实测真实帧也从 60 掉到 56 左右。只有 GPU 吃满、补帧开始排队降档时才可能划算 · 默认关闭")
+                                VSwitch {
+                                    objectName: "list-fg-skip-repeats"
+                                    checked: veyra.fgSkipRepeats
+                                    onToggled: checked => veyra.fgSkipRepeats = checked
+                                }
+                            }
+                            VRow {
+                                label: qsTr("文件播放：严格补帧节奏")
+                                visible: veyra.sourceKind === "file"
+                                hint: qsTr("首张生成帧赶不上显示时间时跳过本组，减少晚帧，可能降低输出帧率。")
+                                VSwitch {
+                                    checked: veyra.fgStrict
+                                    onToggled: checked => veyra.fgStrict = checked
+                                }
+                            }
+                            VRow {
+                                objectName: "list-fg-auto-multiplier"
+                                label: qsTr("自动选择倍率")
+                                visible: veyra.fgAutoMultiplierAvailable
+                                hint: veyra.fgAutoMultiplierEnabled
+                                      ? qsTr("按源帧率和输出上限自动选档；源帧率超过上限时关闭补帧")
+                                      : qsTr("关闭时按手动选的倍率 · 默认关闭")
+                                hintBelow: veyra.fgAutoMultiplierEnabled
+                                VSwitch {
+                                    checked: veyra.fgAutoMultiplierEnabled
+                                    onToggled: checked => veyra.fgAutoMultiplierEnabled = checked
+                                }
+                            }
+                            VRow {
+                                objectName: "list-fg-adaptive"
+                                label: qsTr("自适应倍率")
+                                visible: veyra.fgMultiplier > 2 && (veyra.fgBackendName === "dlss" || veyra.fgBackendName === "anr" || veyra.fgBackendName === "vfg" || veyra.fgBackendName === "amdvfg")
+                                hint: qsTr("把所选倍率当上限，按游戏实时帧率逐对选用最接近目标帧率（输出上限或屏幕刷新率）的倍率，游戏掉帧时输出仍保持平稳；不重建补帧 · 默认关闭")
+                                VSwitch {
+                                    objectName: "list-fg-adaptive-switch"
+                                    checked: veyra.fgAdaptive
+                                    onToggled: checked => veyra.fgAdaptive = checked
+                                }
+                            }
+                            VRow {
+                                objectName: "list-pacing-repair"
+                                label: qsTr("修复主机游戏卡顿（帧节奏整理）")
+                                visible: veyra.fgBackendName !== "xess"
+                                hint: qsTr("专治部分 30 帧主机游戏出帧不均导致的“一顿一顿”；开了补帧仍规律小卡时开启，正常流畅时保持关闭（关了延迟更低）")
+                                VSwitch {
+                                    objectName: "list-pacing-repair-switch"
+                                    checked: veyra.pacingRepair
+                                    onToggled: checked => veyra.pacingRepair = checked
+                                }
+                            }
+                            VRow {
+                                label: qsTr("视频直出")
+                                visible: veyra.hasSource
+                                hint: qsTr("画面空闲时视频窗口保持完整矩形，由显卡直接扫描上屏，不再经过系统合成：实测上屏等待从约 10ms 降到约 1.5ms。控制条、菜单、对话框出现时会恢复叠加（这几秒走合成），收起后自动回到直出 · 默认关闭，改了要重新打开片源")
+                                VSwitch {
+                                    objectName: "list-direct-present"
+                                    checked: veyra.directPresent
+                                    onToggled: checked => veyra.directPresent = checked
                                 }
                             }
                             VRow {

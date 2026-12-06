@@ -74,6 +74,8 @@ struct NativeSnapshot {
     bool startupRetryAllowed=false; // Only transient RP_IN_USE, never an auth rejection.
     int64_t serverTargetBitrate=-1; // Raw upstream field; diagnostic opt-in only.
     uint64_t qualityReports=0;
+    // 16-deep controller queue dropped during a stall (PS5 手柄控制 auto-recovery).
+    uint64_t controllerQueueOverflows=0;
 };
 BackendResult initializeChiaki();
 class ChiakiBackend {
